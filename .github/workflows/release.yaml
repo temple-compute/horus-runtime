@@ -11,6 +11,20 @@ jobs:
             id-token: write
 
         steps:
+            # Releases use calendar versions: vYYYY.M.D[.N] (see `make release`).
+            - name: Check calendar version tag
+              env:
+                  TAG: ${{ github.event.release.tag_name }}
+              run: |
+                  if ! [[ "$TAG" =~ ^v[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]+)?$ ]]; then
+                      echo "::error::Tag $TAG is not vYYYY.M.D[.N]"; exit 1
+                  fi
+                  IFS=. read -r y m d _ <<< "${TAG#v}"
+                  # The round trip rejects impossible dates and zero padding.
+                  if [ "$(date -u -d "$y-$m-$d" +%Y.%-m.%-d 2>/dev/null)" != "$y.$m.$d" ]; then
+                      echo "::error::Tag $TAG has an invalid date or zero padding"; exit 1
+                  fi
+
             - uses: actions/checkout@v6
 
             - name: Set up Python
