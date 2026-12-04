@@ -96,6 +96,24 @@ Details in the [SDK i18n guide](https://docs.templecompute.com/sdk/i18n).
   [horus-docs](https://github.com/temple-compute/horus-docs) PR.
 - Green CI is required before review.
 
+## Releasing
+
+Releases use calendar versions, the same scheme as Temple Compute OS: the first release
+of a UTC day is tagged `vYYYY.M.D` and later ones that day `vYYYY.M.D.1`, `.2`, and so on,
+with no zero padding (`v2026.12.4`, `v2026.12.4.1`). The package version is the tag
+without the `v`.
+
+Releases are manual; merging to `main` never publishes anything. A maintainer cuts one
+with:
+
+```bash
+make release DRY_RUN=1  # print the next tag only
+make release            # sign and push the tag on origin/main, create the GitHub release
+```
+
+Publishing the GitHub release triggers the PyPI upload, which refuses tags that do not
+match the scheme.
+
 ## License
 
 By contributing you agree that your contributions are licensed under the
