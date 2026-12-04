@@ -39,7 +39,7 @@ from horus_builtin.workflow.dag import CyclicDependencyError
 from horus_builtin.workflow.horus_workflow import HorusWorkflow
 from horus_runtime.context import HorusContext, running_task
 from horus_runtime.core.artifact.base import BaseArtifact
-from horus_runtime.core.task.base import BaseTask
+from horus_runtime.core.task.base import TASK_DIRS, BaseTask
 from horus_runtime.core.task.status import TaskStatus
 from horus_runtime.core.workflow.edge import WorkflowEdge
 from horus_runtime.core.workflow.exceptions import (
@@ -185,7 +185,9 @@ class TestAddTask:
         run_root = (tmp_path / "workflow_results").resolve()
         assert produced.path == (run_root / "results/out.txt").resolve()
         assert new_task.target.working_directory == run_root.as_posix()
-        assert new_task.working_dir == (run_root / "added").as_posix()
+        assert (
+            new_task.working_dir == (run_root / TASK_DIRS / "added").as_posix()
+        )
 
 
 @pytest.mark.unit
