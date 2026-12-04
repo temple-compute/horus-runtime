@@ -74,6 +74,12 @@ if TYPE_CHECKING:
 InputDigests = Callable[[], Awaitable[dict[str, str | None]]]
 """Returns each input's digest by id, ``None`` where it cannot be hashed."""
 
+TASK_DIRS = ".horus_tasks"
+"""
+Folder under a target's working directory that holds the per-task working
+dirs, so they never overlap a declared output named after a task id.
+"""
+
 MAX_TARGET_LOSS_RETRIES = 1
 """How many times a task is re-run after a :class:`TargetLostError`."""
 
@@ -465,8 +471,8 @@ class BaseTask(AutoRegistry, entry_point="task"):
         outputs and side-products are written relative to it.
 
         A non-co-located target's own directory is further scoped by
-        :attr:`_run_scope` (workflow/run isolation) before the task id.
-        Before the task is invoked the legacy ``<target>/<task-id>`` path is
+        :attr:`_run_scope` (workflow/run isolation) before :data:`TASK_DIRS`.
+        Before the task is invoked ``<target>/.horus_tasks/<task-id>`` is
         returned, which keeps setup and inspection code deterministic. Once
         execution begins, the invocation id is appended so re-running a task
         never reuses a previous job's directory.
@@ -474,7 +480,7 @@ class BaseTask(AutoRegistry, entry_point="task"):
         path = Path(self.target.resolved_working_directory)
         if self._run_scope:
             path /= self._run_scope
-        path /= self.id
+        path = path / TASK_DIRS / self.id
         if self._execution_id is not None:
             path /= self._execution_id
         return path.as_posix()
@@ -587,6 +593,15 @@ class BaseTask(AutoRegistry, entry_point="task"):
                     # creating the directory first would create it at the old
                     # path and leave the new one missing.
                     await self.target.mkdir(self.working_dir)
+                    # The old working dir <target wd>/<task id> created a
+                    # folder output declared there; keep it for commands
+                    # that write into it without creating it.
+                    own = Path(self.working_dir).parents[2] / self.id
+                    if any(
+                        Path(self.target.path_on_target(a)) == own
+                        for a in self.outputs
+                    ):
+                        await self.target.mkdir(own.as_posix())
                     # The terminal status is also set here, inside the chain,
                     # so every middleware observes it on its way out (e.g. one
                     # reporting status in its ``finally``), and a failure is

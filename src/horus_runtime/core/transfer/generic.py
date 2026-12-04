@@ -88,10 +88,11 @@ class GenericTransfer(BaseTransferStrategy):
 
         # Derive dest_path from destination.resolved_working_directory so it
         # is consistent with how executors locate files (task.working_dir =
-        # target.resolved_working_directory / task.id).  The previous approach
-        # used destination.path_on_target(artifact) which, for targets that do
-        # not override path_on_target, returns the source's absolute path —
-        # causing a working-dir mismatch that forced a slow `find` fallback.
+        # target.resolved_working_directory / .horus_tasks / task.id).  The
+        # previous approach used destination.path_on_target(artifact) which,
+        # for targets that do not override path_on_target, returns the
+        # source's absolute path — causing a working-dir mismatch that forced
+        # a slow `find` fallback.
         dest_path = str(wd / PurePosixPath(artifact.path).name)
 
         # Repoint the artifact at the destination path *before* unpackage so

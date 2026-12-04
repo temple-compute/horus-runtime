@@ -243,6 +243,42 @@ class TestFolderFanOut:
         for slot, name in enumerate(("a.txt", "b.txt", "c.txt")):
             assert (scored / str(slot) / "result.txt").read_text() == name
 
+    async def test_output_named_after_its_task_holds_only_its_files(
+        self, tmp_path: Path, horus_context: HorusContext
+    ) -> None:
+        """A producer whose folder output path equals its own id: its
+        working dir must not land inside that folder, or the map sees the
+        stray execution dir as an extra item.
+        """
+        del horus_context
+        split = HorusTask(
+            id="batches",
+            name="batches",
+            runtime=CommandRuntime(
+                command="mkdir -p $batches && echo a > $batches/a.txt"
+                " && echo b > $batches/b.txt"
+            ),
+            executor=ShellExecutor(),
+            target=LocalTarget(),
+            outputs=[FolderArtifact(id="batches", path=Path("batches"))],
+        )
+        map_task = _map_task(
+            over_artifact=FolderArtifact(
+                id="batches", path=Path("batches_in")
+            ),
+        )
+        wf = _wire(tmp_path, split=split, map_task=map_task)
+
+        await wf.run(trigger_id="batches")
+
+        assert wf.status.value == "completed"
+        assert sorted(p.name for p in (tmp_path / "batches").iterdir()) == [
+            "a.txt",
+            "b.txt",
+        ]
+        scored = tmp_path / "scored_out"
+        assert sorted(p.name for p in scored.iterdir()) == ["0", "1"]
+
     async def test_clone_hand_offs_emit_no_transfer_events(
         self, tmp_path: Path, horus_context: HorusContext
     ) -> None:

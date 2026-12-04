@@ -37,7 +37,7 @@ from horus_builtin.task.horus_task import HorusTask
 from horus_builtin.workflow.horus_workflow import HorusWorkflow
 from horus_runtime.core.artifact.exceptions import ArtifactDoesNotExistError
 from horus_runtime.core.artifact.store import ArtifactStore
-from horus_runtime.core.task.base import BaseTask
+from horus_runtime.core.task.base import TASK_DIRS, BaseTask
 from horus_runtime.core.task.exceptions import TaskExecutionError
 from horus_runtime.core.task.status import TaskStatus
 from tests.conftest import MakeMockSubprocessType, MakeTaskType
@@ -301,7 +301,11 @@ class TestHorusTaskExecution:
             second_dir = Path(task.working_dir)
 
         assert first_dir != second_dir
-        assert first_dir.parent == second_dir.parent == tmp_path / task.id
+        assert (
+            first_dir.parent
+            == second_dir.parent
+            == tmp_path / TASK_DIRS / task.id
+        )
         assert first_dir.is_dir()
         assert second_dir.is_dir()
         assert mock_run.call_args_list[0].kwargs["cwd"] == first_dir

@@ -36,6 +36,7 @@ from horus_builtin.workflow.horus_workflow import HorusWorkflow
 from horus_runtime.context import HorusContext
 from horus_runtime.core.artifact.base import BaseArtifact
 from horus_runtime.core.artifact.store import ArtifactStore
+from horus_runtime.core.task.base import TASK_DIRS
 from horus_runtime.core.task.exceptions import TaskExecutionError
 from horus_runtime.core.transfer.strategy import BaseTransferStrategy
 from horus_runtime.core.workflow.edge import WorkflowEdge
@@ -168,7 +169,7 @@ class TestOrchestratorWorkingDirectoryPropagation:
         wf._propagate_orchestrator_working_directory()
 
         assert task.target.working_directory == folder.as_posix()
-        assert task.working_dir == (folder / "worker").as_posix()
+        assert task.working_dir == (folder / TASK_DIRS / "worker").as_posix()
 
     def test_explicit_task_working_directory_is_preserved(
         self, tmp_path: Path
@@ -193,7 +194,9 @@ class TestOrchestratorWorkingDirectoryPropagation:
         wf._propagate_orchestrator_working_directory()
 
         assert task.target.working_directory == task_folder.as_posix()
-        assert task.working_dir == (task_folder / "worker").as_posix()
+        assert (
+            task.working_dir == (task_folder / TASK_DIRS / "worker").as_posix()
+        )
 
     def test_unset_orchestrator_folder_leaves_task_to_resolve_cwd(
         self,
@@ -213,7 +216,9 @@ class TestOrchestratorWorkingDirectoryPropagation:
         wf._propagate_orchestrator_working_directory()
 
         assert task.target.working_directory is None
-        assert task.working_dir == (Path.cwd() / "worker").as_posix()
+        assert (
+            task.working_dir == (Path.cwd() / TASK_DIRS / "worker").as_posix()
+        )
 
 
 @pytest.mark.unit

@@ -304,7 +304,8 @@ directory. The base directory is the YAML's folder (process CWD for a
 Python-built workflow); the run directory is the base joined with the
 orchestrator target's `working_directory`, which is the base itself by
 default. Absolute paths are left as they are. Each task runs in
-`<target working dir>/<task_id>/<execution id>/`.
+`<target working dir>/.horus_tasks/<task_id>/<execution id>/`, so an output
+named after a task id never holds that task's working dir.
 
 ### Value artifacts
 
