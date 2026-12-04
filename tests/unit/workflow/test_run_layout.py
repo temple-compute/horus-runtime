@@ -36,6 +36,7 @@ from horus_builtin.task.horus_task import HorusTask
 from horus_builtin.workflow.horus_workflow import HorusWorkflow
 from horus_runtime.core.artifact.base import BaseArtifact
 from horus_runtime.core.target.base import BaseTarget
+from horus_runtime.core.task.base import TASK_DIRS
 from tests.conftest import MakeWorkflowFileType
 
 
@@ -315,7 +316,9 @@ class TestRemoteTargetRunScope:
         )
         wf._resolve_run_paths()
 
-        expected = "/home/myuser/horus/boltz_drugflow/run-123/prep"
+        expected = (
+            "/home/myuser/horus/boltz_drugflow/run-123/.horus_tasks/prep"
+        )
         assert task.working_dir == expected
         # The author-declared base is never mutated.
         assert ssh_target.working_directory == "/home/myuser/horus"
@@ -327,7 +330,7 @@ class TestRemoteTargetRunScope:
         wf, task, ssh_target = self._make_workflow(tmp_path, run_scope=None)
         wf._resolve_run_paths()
 
-        assert task.working_dir == "/home/myuser/horus/prep"
+        assert task.working_dir == "/home/myuser/horus/.horus_tasks/prep"
         assert ssh_target.working_directory == "/home/myuser/horus"
 
     def test_anchoring_twice_does_not_double_nest(
@@ -340,7 +343,9 @@ class TestRemoteTargetRunScope:
         wf._resolve_run_paths()
         wf._anchor_task(task)
 
-        expected = "/home/myuser/horus/boltz_drugflow/run-123/prep"
+        expected = (
+            "/home/myuser/horus/boltz_drugflow/run-123/.horus_tasks/prep"
+        )
         assert task.working_dir == expected
         assert ssh_target.working_directory == "/home/myuser/horus"
 
@@ -366,7 +371,10 @@ class TestRemoteTargetRunScope:
         wf._base_directory = tmp_path
         wf._resolve_run_paths()
 
-        assert task.working_dir == (tmp_path / "results" / "prep").as_posix()
+        assert (
+            task.working_dir
+            == (tmp_path / "results" / TASK_DIRS / "prep").as_posix()
+        )
 
 
 @pytest.mark.unit

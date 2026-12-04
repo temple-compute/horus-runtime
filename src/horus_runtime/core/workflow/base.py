@@ -2115,7 +2115,7 @@ class BaseWorkflow(AutoRegistry, entry_point="workflow"):
         """
         Give every co-located task target the orchestrator target's working
         directory as its base, so local tasks run inside the orchestrator's
-        folder (each still nested under its own ``working_dir / task.id``).
+        folder (each in its own :attr:`BaseTask.working_dir`).
 
         A target is co-located with the orchestrator when it shares its
         ``location_id`` (same filesystem). A task target that already has a
