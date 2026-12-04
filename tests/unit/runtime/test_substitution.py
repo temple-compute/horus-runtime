@@ -201,6 +201,31 @@ def test_boolean_renders_lowercase(tmp_path: Path) -> None:
     assert substitute("--use-msa $flag", task) == "--use-msa true"
 
 
+@pytest.mark.parametrize(
+    ("state", "expected"), [(True, "run.py --flag -v"), (False, "run.py  -v")]
+)
+def test_empty_value_renders_no_argument(
+    tmp_path: Path, state: bool, expected: str
+) -> None:
+    """A value that renders empty is no word at all, not an empty ''."""
+    b = BooleanArtifact(
+        id="flag",
+        path=tmp_path / "flag.json",
+        value=state,
+        on={"value": "--flag"},  # type: ignore[arg-type]
+        off={"value": ""},  # type: ignore[arg-type]
+    )
+    task = _value_task(tmp_path, [b], "run.py $flag -v")
+
+    rendered = substitute("run.py $flag -v", task, quote=True)
+
+    assert rendered == expected
+    assert shlex.split(rendered) == expected.split()
+    assert bindings("run.py $flag -v", task)["flag"] == {
+        "value": "--flag" if state else []
+    }
+
+
 def test_string_value_is_quoted_with_spaces(tmp_path: Path) -> None:
     """A string value is shell-quoted as one word when quote=True."""
     s = StringArtifact(id="s", path=tmp_path / "s.txt", value="hello world")

@@ -62,9 +62,10 @@ if TYPE_CHECKING:
 # list) instead renders its authored ``value``: a task consuming ``$samples``
 # gets ``10``, not a path to a file whose content happens to be ``10``. A list
 # value renders as space-separated, shell-quoted words (``a 'b c'``), so
-# ``--tags $tags`` passes one argument per item. The value still materializes
-# to a file for anything that reads it directly; this only changes how the
-# placeholder renders.
+# ``--tags $tags`` passes one argument per item. An empty value renders as no
+# word at all, so a boolean whose ``off`` is ``""`` drops out of the command.
+# The value still materializes to a file for anything that reads it directly;
+# this only changes how the placeholder renders.
 class _ArtifactRef:
     def __init__(self, artifact: "BaseArtifact", target: "BaseTarget") -> None:
         self._a = artifact
@@ -139,14 +140,19 @@ class _Resolver(Mapping[str, str]):
                 obj = getattr(obj, part)
             except AttributeError as exc:
                 raise KeyError(key) from exc
+        text = str(obj)
         # A list already renders as quoted words; quoting it again would fuse
-        # them into one argument.
+        # them into one argument. An empty value renders as no word at all
+        # (a boolean whose "off" is "" drops its flag), not an empty argument.
         if self._quote and not (
             isinstance(obj, _ArtifactRef)
-            and isinstance(getattr(obj, "value", None), list)
+            and (
+                isinstance(getattr(obj, "value", None), list)
+                or (getattr(obj, "value", None) is not None and not text)
+            )
         ):
-            return shlex.quote(str(obj))
-        return str(obj)
+            return shlex.quote(text)
+        return text
 
     def __iter__(self) -> "Iterator[str]":
         return iter(self._roots)
@@ -226,7 +232,8 @@ def substitute(template: str, task: "BaseTask", *, quote: bool = False) -> str:
 
 Binding = dict[str, str | list[str]]
 """One placeholder unrendered: ``{"path": str}`` or ``{"value": str}``, a list
-value as ``{"value": list[str]}``."""
+value as ``{"value": list[str]}``. An empty value is ``{"value": []}``: it
+renders as no word at all, like an empty list."""
 
 
 def bindings(template: str, task: "BaseTask") -> dict[str, Binding]:
@@ -251,7 +258,9 @@ def bindings(template: str, task: "BaseTask") -> dict[str, Binding]:
         if isinstance(value, list):
             out[name] = {"value": [option_text(v) for v in value]}
         elif value is not None:
-            out[name] = {"value": str(_ArtifactRef(artifact, task.target))}
+            text = str(_ArtifactRef(artifact, task.target))
+            # An empty value is no word, like an empty list.
+            out[name] = {"value": text or []}
         else:
             out[name] = {"path": task.target.path_on_target(artifact)}
     return out

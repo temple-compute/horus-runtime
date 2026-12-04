@@ -342,6 +342,8 @@ artifacts:
 
 - `boolean`: map both `on` and `off` or neither; mapped values must differ
   and cannot be `true`/`false`. `$id` renders `true`/`false` when unmapped.
+  A mapped value of `""` renders as no argument at all, so
+  `"off": {value: ""}` with `"on": {value: --flag}` makes an optional flag.
   Quote the `"on"`/`"off"` keys: unquoted, PyYAML reads them as `True`/`False`
   and the mapping is silently dropped.
 - `choice`: `options` must be non-empty with distinct values; `value` must be
@@ -359,7 +361,7 @@ artifacts:
   `${id.path}` is a JSON array.
 - Quote option values YAML would read as booleans (`"yes"`, `"on"`).
 - A consumer input fed by an edge from a value artifact takes the source's
-  value.
+  value; fed by a task output, it takes what that task wrote to the file.
 
 ## Edges
 

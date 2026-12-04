@@ -251,3 +251,61 @@ class TestMappedBooleanRoot:
         reloaded = HorusWorkflow.model_validate(wf.model_dump(mode="json"))
         consumer = reloaded.tasks[0].inputs[0]
         assert getattr(consumer, "value", None) == expected[-3:]
+
+
+@pytest.mark.unit
+async def test_produced_values_reach_the_consumer_command(
+    tmp_path: Path, horus_context: HorusContext
+) -> None:
+    """
+    A value input fed by a task output renders what the producer wrote, not
+    the consumer's default (``false``/``0``/``""``).
+    """
+    del horus_context
+    produce = HorusTask(
+        id="produce",
+        name="produce",
+        runtime=CommandRuntime(
+            command="echo true > ${b.path} && echo 7 > ${n.path} "
+            "&& printf hi > ${s.path}"
+        ),
+        executor=ShellExecutor(),
+        target=LocalTarget(),
+        outputs=[
+            BooleanArtifact(id="b", path=Path("out/b")),
+            NumberArtifact(id="n", path=Path("out/n")),
+            StringArtifact(id="s", path=Path("out/s")),
+        ],
+    )
+    consume = HorusTask(
+        id="consume",
+        name="consume",
+        runtime=CommandRuntime(command="printf '%s|%s|%s' $b $n $s > $report"),
+        executor=ShellExecutor(),
+        target=LocalTarget(),
+        inputs=[
+            BooleanArtifact(id="b", path=Path("in/b")),
+            NumberArtifact(id="n", path=Path("in/n")),
+            StringArtifact(id="s", path=Path("in/s")),
+        ],
+        outputs=[FileArtifact(id="report", path=Path("report.txt"))],
+    )
+    wf = HorusWorkflow(
+        name="produced-values",
+        tasks=[produce, consume],
+        edges=[
+            WorkflowEdge(
+                source="produce",
+                source_output=i,
+                target="consume",
+                target_input=i,
+            )
+            for i in ("b", "n", "s")
+        ],
+    )
+    wf._base_directory = tmp_path
+
+    await wf.run(trigger_id="produce")
+
+    assert wf.status.value == "completed"
+    assert (tmp_path / "report.txt").read_text() == "true|7|hi"

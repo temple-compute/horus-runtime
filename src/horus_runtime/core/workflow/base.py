@@ -39,6 +39,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable
 from contextlib import nullcontext
 from itertools import combinations
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -1720,6 +1721,8 @@ class BaseWorkflow(AutoRegistry, entry_point="workflow"):
         with scope:
             await strategy.transfer(transfer_art, source_target, destination)
         artifact.path = transfer_art.path
+        if source is not None and source.task_id is not None:
+            await self._load_value(task, artifact)
         if source_target.location_id != task.target.location_id:
             # A real copy rewrote the destination (an unpack can swap a
             # folder in place).
@@ -1822,6 +1825,26 @@ class BaseWorkflow(AutoRegistry, entry_point="workflow"):
             src_artifact.materialize()
 
         return source_target, src_artifact
+
+    @staticmethod
+    async def _load_value(task: BaseTask, artifact: BaseArtifact) -> None:
+        """
+        Set value input *artifact* of *task* to what its producer wrote. Any
+        other input is left alone.
+
+        A produced value is only in the file, so without this ``$id`` renders
+        the consumer's default (``false``/``0``/``""``). The staged copy is
+        parsed by the artifact's own ``read``.
+        """
+        if not hasattr(artifact, "value"):
+            return
+        data = await task.target.get_file(task.target.path_on_target(artifact))
+        with TemporaryDirectory() as tmp:
+            staged = Path(tmp) / "value"
+            staged.write_bytes(data)
+            artifact.value = artifact.model_copy(
+                update={"path": staged}
+            ).read()
 
     @staticmethod
     def _adopt_value(
