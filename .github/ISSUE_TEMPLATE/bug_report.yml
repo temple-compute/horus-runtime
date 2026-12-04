@@ -63,7 +63,7 @@ body:
     attributes:
       label: horus-runtime version
       description: Output of `horus --version`.
-      placeholder: "0.3.2"
+      placeholder: "2026.12.4"
     validations:
       required: true
 
@@ -90,6 +90,6 @@ body:
       description: >
         Any horus-* plugins in the environment, such as horus-slurm or horus-docker,
         with versions. Write "none" if there are none.
-      placeholder: "horus-slurm 0.2.0"
+      placeholder: "horus-slurm 2026.12.4"
     validations:
       required: false
