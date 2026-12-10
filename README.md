@@ -155,6 +155,8 @@ curated library of production workflows, from drug discovery (Boltz-2 virtual sc
 AutoDock Vina docking) to molecular dynamics setup with BioExcel Building Blocks (GROMACS,
 AMBER). Contributions welcome there too.
 
+Ready-to-run workflows: [Horus library](https://os.templecompute.com/library?utm_source=github&utm_medium=readme&utm_content=horus_runtime).
+
 ## Writing your own plugin
 
 A plugin is an ordinary Python package that declares a `horus.*` entry point:
