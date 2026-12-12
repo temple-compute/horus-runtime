@@ -2,6 +2,7 @@
 
 **Reproducible scientific workflows, from your laptop to the HPC cluster.**
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 [![PyPI](https://img.shields.io/pypi/v/horus-runtime?color=blue)](https://pypi.org/project/horus-runtime/)
 [![Python](https://img.shields.io/pypi/pyversions/horus-runtime)](https://pypi.org/project/horus-runtime/)
 [![CI](https://img.shields.io/github/actions/workflow/status/temple-compute/horus-runtime/python-ci.yaml?branch=main&label=CI)](https://github.com/temple-compute/horus-runtime/actions/workflows/python-ci.yaml)
