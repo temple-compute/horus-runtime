@@ -224,6 +224,17 @@ class BaseTarget(AutoRegistry, entry_point="target"):
         """
         del callback
 
+    def fan_out(self, count: int, limit: int) -> bool:
+        """
+        Offer a map's *count* clones as one batch, at most *limit* running at
+        once (``0``: no limit). ``True`` when this target takes it (a Slurm
+        job array, say): it queues them together and enforces *limit*
+        itself, so the map hands every clone over at once. Clones are copied
+        after this call. ``False`` (the default) keeps the map's own cap.
+        """
+        del count, limit
+        return False
+
     async def release(self, reason: str) -> None:
         """
         Destroy the machine. Idempotent, safe to call concurrently with

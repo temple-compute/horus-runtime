@@ -753,6 +753,15 @@ class MapTask(HorusTask):
                 else:
                     waits[slot].append(partial(_gap, source_id))
 
+        # A target that queues the clones as one batch caps them itself.
+        # Streamed items arrive one at a time, so they never batch.
+        limit = (
+            DEFAULT_MAX_CONCURRENCY
+            if self.max_concurrency is None
+            else self.max_concurrency
+        )
+        batched = not streams and self.target.fan_out(len(slots), limit)
+
         clones: list[BaseTask] = []
         for slot, item in slots.items():
             slot_root = root / slot
@@ -887,7 +896,7 @@ class MapTask(HorusTask):
                 execute_task,
                 wf,
                 source_map=source_map,
-                pool=TargetPool(self.max_concurrency),
+                pool=TargetPool(0 if batched else self.max_concurrency),
                 placement=wf.placement,
             ),
         )
