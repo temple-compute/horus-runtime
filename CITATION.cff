@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "If you use Horus Runtime in your research, please cite the paper below."
+title: Horus Runtime
+type: software
+authors:
+  - name: Temple Compute
+    website: "https://www.templecompute.com"
+repository-code: "https://github.com/temple-compute/horus-runtime"
+url: "https://docs.templecompute.com"
+license: AGPL-3.0-only
+keywords:
+  - workflow engine
+  - scientific workflows
+  - reproducible research
+  - HPC
+  - Slurm
+preferred-citation:
+  type: article
+  title: "Horus: Reproducible Workflow Manager for Biomolecular Modelling"
+  authors:
+    - family-names: Domínguez-Dalmases
+      given-names: C.
+      orcid: "https://orcid.org/0000-0002-3725-5790"
+    - family-names: Cañellas-Solé
+      given-names: A.
+      orcid: "https://orcid.org/0000-0001-8120-888X"
+    - family-names: Lambea-Jané
+      given-names: R.
+      orcid: "https://orcid.org/0000-0003-1012-4085"
+    - family-names: Municoy
+      given-names: M.
+      orcid: "https://orcid.org/0000-0003-4399-153X"
+    - family-names: Guallar
+      given-names: V.
+      orcid: "https://orcid.org/0000-0002-4580-1114"
+  journal: bioRxiv
+  year: 2025
+  doi: 10.1101/2025.09.26.678751
