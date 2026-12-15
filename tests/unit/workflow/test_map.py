@@ -1157,6 +1157,57 @@ class TestConcurrency:
             name = lines[i].removeprefix("start-")
             assert lines[i + 1] == f"end-{name}"
 
+    @pytest.mark.parametrize(
+        ("max_concurrency", "limit"), [(1, 1), (None, 8), (0, 0)]
+    )
+    async def test_batching_target_gets_every_clone_at_once(
+        self,
+        tmp_path: Path,
+        horus_context: HorusContext,
+        max_concurrency: int | None,
+        limit: int,
+    ) -> None:
+        """
+        A target that takes the fan-out gets the cap and every clone at
+        once: with max_concurrency=1 all three still run side by side.
+        """
+        del horus_context
+        _Batching.offers = []
+        gate = tmp_path / "gate"
+        split = _split_task(tmp_path, ["a.txt", "b.txt", "c.txt"])
+        map_task = _map_task(
+            over_artifact=FolderArtifact(
+                id="batches", path=Path("batches_in")
+            ),
+            # Each clone waits until all three have started.
+            command=(
+                f"echo x >> {gate}; for _ in $(seq 100); do "
+                f'[ "$(wc -l < {gate})" -ge 3 ] && break; sleep 0.05; done; '
+                f'[ "$(wc -l < {gate})" -ge 3 ] && cp $batch $scored/r.txt'
+            ),
+            max_concurrency=max_concurrency,
+        )
+        map_task.target = _Batching()
+        wf = _wire(tmp_path, split=split, map_task=map_task)
+
+        await wf.run(trigger_id="split")
+
+        assert wf.status.value == "completed"
+        assert _Batching.offers == [(3, limit)]
+
+
+class _Batching(LocalTarget):
+    """A local target that takes every fan-out offered to it."""
+
+    add_to_registry: ClassVar[bool] = False
+    kind: str = "test_map_batching"
+    offers: ClassVar[list[tuple[int, int]]] = []
+
+    def fan_out(self, count: int, limit: int) -> bool:
+        """Record the offer and take it."""
+        _Batching.offers.append((count, limit))
+        return True
+
 
 @pytest.mark.unit
 class TestMapPorts:
