@@ -16,7 +16,10 @@ platform: you describe a pipeline once, in YAML or Python, and run it wherever t
 lives. It tracks every artifact a task produces, moves those artifacts between machines
 for you, and skips work that is already done when you run it again.
 
-<img width="1600" height="1202" alt="Horus Runtime TUI" src="https://github.com/user-attachments/assets/8f6a5f77-c0fa-48bf-b82b-5683af1caec4" />
+71 ready-to-run workflows, including 14 nf-core pipeline ports and Boltz-2 virtual
+screening, are in the [Horus library](https://os.templecompute.com/library?utm_source=github&utm_medium=readme&utm_content=horus_runtime).
+[Horus](https://os.templecompute.com/?utm_source=github&utm_medium=readme&utm_content=horus_runtime) runs them from the browser
+on your laptop, your Slurm cluster or AWS.
 
 ## Quickstart
 
@@ -101,6 +104,8 @@ exist:
 
 Delete the outputs, or pass `--no-skip-all`, to force a fresh run.
 
+<img width="1600" height="1202" alt="Horus Runtime TUI" src="https://github.com/user-attachments/assets/8f6a5f77-c0fa-48bf-b82b-5683af1caec4" />
+
 ## Why Horus
 
 - **Write once, run anywhere.** A task declares *what* to run (`runtime`), *how* to run it
@@ -156,8 +161,6 @@ curated library of production workflows, from drug discovery (Boltz-2 virtual sc
 AutoDock Vina docking) to molecular dynamics setup with BioExcel Building Blocks (GROMACS,
 AMBER). Contributions welcome there too.
 
-Ready-to-run workflows: [Horus library](https://os.templecompute.com/library?utm_source=github&utm_medium=readme&utm_content=horus_runtime).
-
 ## Writing your own plugin
 
 A plugin is an ordinary Python package that declares a `horus.*` entry point:
@@ -185,6 +188,18 @@ Found a security issue? Please follow [SECURITY.md](SECURITY.md) instead of open
 ## Funding & Credits
 
 Developed by [Temple Compute](https://www.templecompute.com).
+
+## Citing
+
+```bibtex
+@article{horus2025,
+  title   = {Horus: Reproducible Workflow Manager for Biomolecular Modelling},
+  author  = {Dom{\'i}nguez-Dalmases, C. and Ca{\~n}ellas-Sol{\'e}, A. and Lambea-Jan{\'e}, R. and Municoy, M. and Guallar, V.},
+  journal = {bioRxiv},
+  year    = {2025},
+  doi     = {10.1101/2025.09.26.678751}
+}
+```
 
 ## License
 
