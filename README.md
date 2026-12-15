@@ -1,6 +1,6 @@
 # Horus Runtime
 
-**Reproducible scientific workflows, from your laptop to the HPC cluster.**
+**Reproducible data and compute pipelines, from your laptop to the HPC cluster.**
 
 [![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 [![PyPI](https://img.shields.io/pypi/v/horus-runtime?color=blue)](https://pypi.org/project/horus-runtime/)
@@ -16,8 +16,8 @@ platform: you describe a pipeline once, in YAML or Python, and run it wherever t
 lives. It tracks every artifact a task produces, moves those artifacts between machines
 for you, and skips work that is already done when you run it again.
 
-71 ready-to-run workflows, including 14 nf-core pipeline ports and Boltz-2 virtual
-screening, are in the [Horus library](https://os.templecompute.com/library?utm_source=github&utm_medium=readme&utm_content=horus_runtime).
+71 ready-to-run workflows, from phonon calculations and LLM fine-tuning to Boltz-2
+virtual screening and 14 nf-core pipeline ports, are in the [Horus library](https://os.templecompute.com/library?utm_source=github&utm_medium=readme&utm_content=horus_runtime).
 [Horus](https://os.templecompute.com/?utm_source=github&utm_medium=readme&utm_content=horus_runtime) runs them from the browser
 on your laptop, your Slurm cluster or AWS.
 
@@ -156,10 +156,11 @@ Official plugins, installable alongside the runtime:
 | [horus-singularity](https://github.com/temple-compute/horus-singularity) | Execute tasks inside Singularity/Apptainer containers. |
 | [horus-environments](https://github.com/temple-compute/horus-environments) | Auto-provision per-task Python environments with `uv` or conda. |
 
-And for ready-made science: [**Pantheon**](https://github.com/temple-compute/pantheon) is a
-curated library of production workflows, from drug discovery (Boltz-2 virtual screening,
-AutoDock Vina docking) to molecular dynamics setup with BioExcel Building Blocks (GROMACS,
-AMBER). Contributions welcome there too.
+And for ready-made workflows: [**Pantheon**](https://github.com/temple-compute/pantheon) is a
+curated library of production workflows: materials properties with machine-learned force
+fields (phonons, elastic tensors), LLM training and fine-tuning, drug discovery (Boltz-2
+virtual screening, AutoDock Vina docking), molecular dynamics setup with BioExcel Building
+Blocks (GROMACS, AMBER) and nf-core pipeline ports. Contributions welcome there too.
 
 ## Writing your own plugin
 
