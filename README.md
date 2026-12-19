@@ -208,4 +208,4 @@ Developed by [Temple Compute](https://www.templecompute.com).
 See the [LICENSE](LICENSE) file for details.
 
 For commercial licensing and support, contact Temple Compute at
-[christian@templecompute.com](mailto:christian@templecompute.com).
+[info@templecompute.com](mailto:info@templecompute.com).

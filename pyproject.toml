@@ -2,7 +2,7 @@
 name = "horus-runtime"
 description = "The Horus workflow manager runtime. Execute advanced workflows with multi-environment support, HPC integration, automatic artifact management, and more."
 readme = "README.md"
-authors = [{ name = "Temple Compute", email = "christian@templecompute.com" }]
+authors = [{ name = "Temple Compute", email = "info@templecompute.com" }]
 license-files = ["LICENSE"]
 keywords = [
   "workflow",

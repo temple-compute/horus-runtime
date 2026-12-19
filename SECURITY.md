@@ -18,7 +18,7 @@ Report it privately in either of these ways:
 
 - [Open a private security advisory](https://github.com/temple-compute/horus-runtime/security/advisories/new)
   on this repository (preferred).
-- Email [christian@templecompute.com](mailto:christian@templecompute.com).
+- Email [info@templecompute.com](mailto:info@templecompute.com).
 
 Please include:
 
