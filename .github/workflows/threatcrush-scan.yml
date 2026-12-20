@@ -3,18 +3,19 @@ name: threatcrush security scan
 on:
   pull_request:
 
-# Only what the enabled outputs actually need. Both write scopes below serve an
-# optional feature — the Security tab upload and the pull request comment — and
-# are omitted entirely, not disabled, when those are switched off.
-#
-# With uploadSarif and commentOnPr both false this reads `contents: read` and
-# nothing else, and findings arrive in the job summary and the SARIF artifact.
-# Those are also the two outputs that keep working on fork pull requests, where
-# GitHub downgrades GITHUB_TOKEN to read-only.
+# The two write scopes serve the Security tab upload and the pull request
+# comment. On fork pull requests GitHub downgrades GITHUB_TOKEN to read-only, so
+# those two steps are skipped or fail softly there, and the findings stay in the
+# job summary and the SARIF artifact.
 permissions:
   contents: read
   pull-requests: write
   security-events: write
+
+# One run per pull request: two quick pushes would otherwise race on the comment.
+concurrency:
+  group: threatcrush-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   scan:
@@ -27,7 +28,7 @@ jobs:
       # this job runs a scanner installed from the network over the contents of
       # a pull request. A token no step needs should not be sitting in
       # .git/config while that happens.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           # Two commits, so the merge ref's own parents are present and the
@@ -53,23 +54,29 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$(git rev-list --parents --max-count=1 HEAD | wc -w)" -eq 3 ]; then
-            git diff --name-only HEAD^1 HEAD > "${RUNNER_TEMP}/threatcrush-changed.txt"
+            # NUL-separated, so paths with spaces or non-ASCII characters survive intact.
+            git diff -z --name-only HEAD^1 HEAD > "${RUNNER_TEMP}/threatcrush-changed.txt"
             echo "scoped=true" >> "$GITHUB_OUTPUT"
-            echo "Scoping the report to $(wc -l < "${RUNNER_TEMP}/threatcrush-changed.txt") changed file(s)."
+            echo "Scoping the report to $(tr -cd '\0' < "${RUNNER_TEMP}/threatcrush-changed.txt" | wc -c) changed file(s)."
           else
             : > "${RUNNER_TEMP}/threatcrush-changed.txt"
             echo "scoped=false" >> "$GITHUB_OUTPUT"
             echo "::notice::No merge ref (conflicted pull request?) — reporting every finding, unscoped."
           fi
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "20"
+          node-version: "24"
 
       # Downloaded, hashed, and only then installed. A version pin says which
       # release to fetch; it does not say the bytes are the ones that release
       # was published with, and the party answering "which version" is the same
       # party serving the tarball.
+      #
+      # The hash covers the ThreatCrush tarball only. Its dependencies resolve by
+      # semver range with no lockfile, so --before limits every one of them to a
+      # version already published on the date this pin was reviewed: a release
+      # published later can never reach this job. Move the date with the pin.
       #
       # --ignore-scripts because a lifecycle script is arbitrary code from the
       # dependency tree; the CLI declares no install hook and `scan` runs
@@ -116,26 +123,15 @@ jobs:
             echo "::warning::no integrity hash pinned for ${spec}; installing unverified"
           fi
 
-          npm install -g --ignore-scripts "${RUNNER_TEMP}/${name}"
+          npm install -g --ignore-scripts --no-audit --no-fund \
+            --before=2026-12-20T00:00:00Z "${RUNNER_TEMP}/${name}"
 
           # Recorded so a release that changed the interface is visible in the
           # log rather than inferred from a confusing failure downstream.
           threatcrush --version
 
-      # The CLI emits SARIF itself, so this asks for it and nothing converts
-      # anything.
-      #
-      # There used to be a capability probe here and a 235-line Python converter
-      # that parsed the CLI's terminal output when the probe said no. Both are
-      # gone, because the premise stopped holding: `threatcrushPackageSpec` pins
-      # an exact version and the install step refuses any other bytes, so "which
-      # interface does the installed CLI have" is answered by the pack, not
-      # discovered at runtime.
-      #
-      # Nothing is lost by not probing. A CLI without `--format` writes no SARIF
-      # file, and the check below turns that into a hard failure that says the
-      # diff was not scanned — which is the same answer the probe gave, from
-      # evidence rather than from asking.
+      # The CLI emits SARIF itself. A run that writes no SARIF file is a hard
+      # failure below, never a clean result.
       - name: Scan
         id: scan
         run: |
@@ -241,7 +237,7 @@ jobs:
               out.append("No findings.")
           else:
               try:
-                  changed = set(open(os.environ["RUNNER_TEMP"] + "/threatcrush-changed.txt").read().split())
+                  changed = set(open(os.environ["RUNNER_TEMP"] + "/threatcrush-changed.txt").read().split("\0")) - {""}
               except Exception:
                   changed = set()
 
@@ -280,7 +276,7 @@ jobs:
       # honest outcome rather than a reason to invent one.
       - name: Upload SARIF artifact
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: threatcrush-sarif
           path: threatcrush.sarif
@@ -298,7 +294,7 @@ jobs:
           && (steps.scan.outputs.status == 'clean' || steps.scan.outputs.status == 'findings')
           && hashFiles('threatcrush.sarif') != ''
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@f3712979fa5f215279b101dd0a2e3bdfb4353324 # v3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: threatcrush.sarif
           category: threatcrush
@@ -315,13 +311,15 @@ jobs:
           && github.event.pull_request.head.repo.full_name == github.repository
           && github.actor != 'dependabot[bot]'
         continue-on-error: true
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
             const fs = require('fs');
             let body;
             try {
               body = fs.readFileSync(`${process.env.RUNNER_TEMP}/threatcrush-report.md`, 'utf8');
+              // The shell redirect creates the file even when the report script fails.
+              if (!body.trim()) throw new Error('empty report');
             } catch {
               body = '## ThreatCrush Security Scan\n\nScan completed but the report could not be read.';
             }
@@ -339,7 +337,7 @@ jobs:
                 per_page: 100,
               });
               const existing = comments.find(
-                (c) => c.user.type === 'Bot' && c.body.includes('ThreatCrush Security Scan'),
+                (c) => c.user.login === 'github-actions[bot]' && c.body.includes('ThreatCrush Security Scan'),
               );
               const target = { owner: context.repo.owner, repo: context.repo.repo, body };
 
