@@ -65,7 +65,8 @@ raise `ArtifactIterationError` when enumeration is impossible. **Refs:**
 `artifact/folder.py` (children sorted by name, pointing at their own
 on-target paths, zero copy), `artifact/json.py` (parsed list; one
 single-element JSON artifact per zero-padded index, in a `<stem>.items`
-directory next to the parent).
+directory next to the parent, or with `items_as: value` a string, number or
+boolean artifact per scalar element, strings as plain-text `<slot>.txt`).
 
 ## Runtime — `horus.runtime`
 

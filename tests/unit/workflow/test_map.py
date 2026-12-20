@@ -2962,6 +2962,15 @@ class TestItemSlotNames:
         named.slot_names = "item"
         assert named._config_extra()["slot_names"] == "item"
 
+    def test_value_items_change_the_fingerprint_only_then(self) -> None:
+        """``items_as: value`` re-runs a cached map; the default keeps it."""
+        over = JSONArtifact(id="batches", path=Path("batches_in.json"))
+        assert "items_as" not in _map_task(over_artifact=over)._config_extra()
+        over.items_as = "value"
+        assert _map_task(over_artifact=over)._config_extra()["items_as"] == {
+            "batches": "value"
+        }
+
 
 @pytest.mark.unit
 class TestSizingWarning:
