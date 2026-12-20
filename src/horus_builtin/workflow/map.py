@@ -39,6 +39,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from horus_builtin.artifact.folder import FolderArtifact
+from horus_builtin.artifact.json import JSONArtifact
 from horus_builtin.event.task_event import HorusTaskEvent
 from horus_builtin.runtime.command import CommandRuntime
 from horus_builtin.runtime.substitution import (
@@ -1477,8 +1478,9 @@ class MapTask(HorusTask):
 
     def _config_extra(self) -> dict[str, Any]:
         """
-        ``zip`` and ``drop_exit_codes`` change what the map outputs; left
-        out when unset, so the hash of a map without them is unchanged.
+        ``zip``, ``drop_exit_codes``, ``slot_names`` and a JSON input's
+        ``items_as`` change what the map outputs; left out when unset, so
+        the hash of a map without them is unchanged.
         """
         extra: dict[str, Any] = {}
         if self.zip:
@@ -1489,6 +1491,14 @@ class MapTask(HorusTask):
             extra["drop_exit_codes"] = self.drop_exit_codes
         if self.slot_names != "index":
             extra["slot_names"] = self.slot_names
+        items_as = {
+            artifact.id: artifact.items_as
+            for artifact in self.inputs
+            if isinstance(artifact, JSONArtifact)
+            and artifact.items_as != "json"
+        }
+        if items_as:
+            extra["items_as"] = items_as
         return extra
 
     def _item_slot_names(self, items: list[BaseArtifact]) -> list[str] | None:

@@ -22,8 +22,11 @@ folder/directory artifact in the Horus runtime.
 
 import json
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Literal, cast
 
+from horus_builtin.artifact.boolean import BooleanArtifact
+from horus_builtin.artifact.number import NumberArtifact
+from horus_builtin.artifact.string import StringArtifact
 from horus_builtin.event.artifact_event import ArtifactEventsEnum
 from horus_runtime.core.artifact.base import BaseArtifact
 from horus_runtime.core.artifact.iterable import (
@@ -44,12 +47,22 @@ class JSONArtifact[T: Any = Any](BaseArtifact[T], IterableArtifact):
     kind_name: ClassVar[str] = "JSON"
     kind_description: ClassVar[str] = "A JSON-serializable data artifact."
 
+    items_as: Literal["json", "value"] = "json"
+    """
+    The kind :meth:`items` gives each list element. ``"json"`` makes every
+    element a ``JSONArtifact``, so a string reaches a shell body JSON-quoted.
+    ``"value"`` gives each scalar its value kind: a string becomes a
+    plain-text ``StringArtifact`` (``<slot>.txt``), a number a
+    ``NumberArtifact`` and a boolean a ``BooleanArtifact``; objects, arrays
+    and null stay JSON.
+    """
+
     async def items(self, target: BaseTarget) -> list[BaseArtifact]:
         """
         One item per element of the JSON list this artifact holds: a new
-        single-element ``JSONArtifact`` written into a ``<stem>.items``
-        directory next to this one, so a consumer gets a real artifact it
-        can pass to a task.
+        single-element artifact (see :attr:`items_as`) written into a
+        ``<stem>.items`` directory next to this one, so a consumer gets a
+        real artifact it can pass to a task.
 
         Raises:
             ArtifactIterationError: When the target-side document is not
@@ -87,13 +100,34 @@ class JSONArtifact[T: Any = Any](BaseArtifact[T], IterableArtifact):
         artifacts: list[BaseArtifact] = []
         for index, element in enumerate(values):
             slot = f"{index:0{width}d}"
-            item = JSONArtifact(
-                id=f"{self.id}:{slot}", path=items_dir / f"{slot}.json"
-            )
+            item = self._item(f"{self.id}:{slot}", items_dir / slot, element)
             item.write(element)
             artifacts.append(item)
 
         return artifacts
+
+    def _item(self, item_id: str, stem: Path, element: Any) -> BaseArtifact:
+        """
+        The artifact holding one list *element* at *stem* plus a suffix.
+
+        A value item carries the element as its ``value``, so materializing
+        it never rewrites the file with the kind's default.
+        """
+        if self.items_as == "value":
+            if isinstance(element, str):
+                return StringArtifact(
+                    id=item_id, path=stem.with_suffix(".txt"), value=element
+                )
+            # Before the number check: a bool is an int in Python.
+            if isinstance(element, bool):
+                return BooleanArtifact(
+                    id=item_id, path=stem.with_suffix(".json"), value=element
+                )
+            if isinstance(element, int | float):
+                return NumberArtifact(
+                    id=item_id, path=stem.with_suffix(".json"), value=element
+                )
+        return JSONArtifact(id=item_id, path=stem.with_suffix(".json"))
 
     def read(self) -> T:
         """

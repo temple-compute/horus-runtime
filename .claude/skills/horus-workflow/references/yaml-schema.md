@@ -103,7 +103,15 @@ Iteration contract: the `over.input_id` input must be an `IterableArtifact`
 (`core/artifact/iterable.py`), and `items()` returns real artifacts. `folder`
 iterates its children sorted by name (each child's own on-target path, zero
 copy); `json` iterates its parsed list, writing one single-element JSON
-artifact per index into a `<stem>.items` directory next to the parent.
+artifact per index into a `<stem>.items` directory next to the parent. Set
+`items_as: value` on the `json` input to give each scalar element its value
+kind instead: a string becomes a `string` artifact in a plain-text
+`<slot>.txt` (so `$<as>` renders the string itself and `${<as>.path}` holds
+it unquoted), a number a `number`, a boolean a `boolean`. Objects, arrays and
+null stay JSON. Like any string artifact, an empty string renders as no word
+at all, so quote the placeholder (`"$<as>"`) to keep empty strings and spaces
+as one argument. The default, `items_as: json`, hands a string over
+JSON-quoted.
 
 Each clone carries every input the map declares, plus ONE new artifact under
 `over.as` holding its item, and the folder output rebound to that clone's own

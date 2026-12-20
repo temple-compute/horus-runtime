@@ -27,9 +27,12 @@ from typing import ClassVar
 import pytest
 from pydantic import PrivateAttr
 
+from horus_builtin.artifact.boolean import BooleanArtifact
 from horus_builtin.artifact.file import FileArtifact
 from horus_builtin.artifact.folder import FolderArtifact
 from horus_builtin.artifact.json import JSONArtifact
+from horus_builtin.artifact.number import NumberArtifact
+from horus_builtin.artifact.string import StringArtifact
 from horus_builtin.target.local import LocalTarget
 from horus_runtime.context import HorusContext
 from horus_runtime.core.artifact.base import BaseArtifact
@@ -260,6 +263,47 @@ class TestJSONItems:
             "b.items/2.json",
         ]
         assert [i.read() for i in items] == ["x", {"k": 1}, 3]
+
+    async def test_value_items_get_their_value_kind(
+        self, tmp_path: Path, horus_context: HorusContext
+    ) -> None:
+        """With ``items_as="value"`` a string is written as plain text and
+        the other scalars keep their JSON bytes under their value kind;
+        objects and null stay JSON.
+        """
+        del horus_context
+        artifact = JSONArtifact(
+            id="batches", path=tmp_path / "b.json", items_as="value"
+        )
+        artifact.write(["x", 3, True, {"k": 1}, None])
+
+        items = await artifact.items(LocalTarget())
+
+        assert [type(i) for i in items] == [
+            StringArtifact,
+            NumberArtifact,
+            BooleanArtifact,
+            JSONArtifact,
+            JSONArtifact,
+        ]
+        assert [i.path.relative_to(tmp_path).as_posix() for i in items] == [
+            "b.items/0.txt",
+            "b.items/1.json",
+            "b.items/2.json",
+            "b.items/3.json",
+            "b.items/4.json",
+        ]
+        assert [i.path.read_text() for i in items] == [
+            "x",
+            "3",
+            "true",
+            '{"k": 1}',
+            "null",
+        ]
+        assert [i.read() for i in items] == ["x", 3, True, {"k": 1}, None]
+        # Each value item carries its element, so materializing it is a no-op.
+        items[0].materialize()
+        assert items[0].path.read_text() == "x"
 
     async def test_slots_are_zero_padded(
         self, tmp_path: Path, horus_context: HorusContext

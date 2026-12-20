@@ -458,6 +458,34 @@ class TestListFanOut:
         assert (scored / "0" / "result.txt").read_text() == '"x"'
         assert (scored / "1" / "result.txt").read_text() == '"y"'
 
+    async def test_value_items_reach_a_shell_body_unquoted(
+        self, tmp_path: Path, horus_context: HorusContext
+    ) -> None:
+        """With ``items_as="value"`` a string element reaches the body as
+        the plain text it was authored as, not JSON-quoted (#168): ``$batch``
+        renders the string itself and ``${batch.path}`` holds it unquoted.
+        """
+        del horus_context
+        split = _json_split_task(tmp_path, ["x", "y"])
+        map_task = _map_task(
+            over_artifact=JSONArtifact(
+                id="batches", path=Path("batches_in.json"), items_as="value"
+            ),
+            command=(
+                "printf %s $batch > $scored/value.txt && "
+                "cp ${batch.path} $scored/file.txt"
+            ),
+        )
+        wf = _wire(tmp_path, split=split, map_task=map_task)
+
+        await wf.run(trigger_id="split")
+
+        assert wf.status.value == "completed"
+        scored = tmp_path / "scored_out"
+        for slot, element in (("0", "x"), ("1", "y")):
+            assert (scored / slot / "value.txt").read_text() == element
+            assert (scored / slot / "file.txt").read_text() == element
+
     async def test_hook_fires_for_the_map_and_each_clone(
         self, tmp_path: Path, horus_context: HorusContext
     ) -> None:
@@ -2933,6 +2961,15 @@ class TestItemSlotNames:
         named = _map_task(over_artifact=over)
         named.slot_names = "item"
         assert named._config_extra()["slot_names"] == "item"
+
+    def test_value_items_change_the_fingerprint_only_then(self) -> None:
+        """``items_as: value`` re-runs a cached map; the default keeps it."""
+        over = JSONArtifact(id="batches", path=Path("batches_in.json"))
+        assert "items_as" not in _map_task(over_artifact=over)._config_extra()
+        over.items_as = "value"
+        assert _map_task(over_artifact=over)._config_extra()["items_as"] == {
+            "batches": "value"
+        }
 
 
 @pytest.mark.unit
