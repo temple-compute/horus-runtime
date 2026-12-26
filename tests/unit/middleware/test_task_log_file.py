@@ -502,3 +502,37 @@ async def test_stdout_is_restored_when_the_last_flush_fails(
         logger.remove(handler_id)
 
     assert (sys.stdout, sys.stderr) == before
+
+
+@pytest.mark.unit
+async def test_a_patcher_that_prints_does_not_log_for_ever(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    A patcher runs before any sink, where ``_written_by_loguru`` does not see
+    it: only ``_forwarding`` stops what it prints from being logged again.
+    """
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    task = _make_task()
+
+    def chatty(_record: object) -> None:
+        sys.stdout.write("from the patcher\n")
+
+    monkeypatch.setattr(
+        "horus_builtin.middleware.task_log_file.logger",
+        logger.patch(chatty),
+    )
+
+    async def call_next() -> None:
+        sys.stdout.write("one line\n")
+
+    with running_task(task.id):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=task), call_next
+        )
+
+    assert capsys.readouterr().out.count("from the patcher") == 1
+    log = (tmp_path / f"{task.id}.log").read_text()
+    assert log.count("one line") == 1
