@@ -215,10 +215,12 @@ class TestMissingPlugin:
     """A kind no loaded plugin registers exits with a readable error."""
 
     @staticmethod
-    def _run(tmp_path: Path, content: str) -> tuple[str, str]:
+    def _run(
+        tmp_path: Path, content: str, command: str = "run"
+    ) -> tuple[str, str]:
         wf = tmp_path / "workflow.yaml"
         wf.write_text(textwrap.dedent(content))
-        result = CliRunner().invoke(main, ["run", str(wf), "--no-tui"])
+        result = CliRunner().invoke(main, [command, str(wf)])
         assert result.exit_code == 1
         return str(wf), result.output[result.output.index("Error: ") :]
 
@@ -272,14 +274,17 @@ class TestMissingPlugin:
             f"{wf}, tasks.2.name: Input should be a valid string\n"
         )
 
-    def test_plugin_that_failed_to_load(self, tmp_path: Path) -> None:
-        """An installed plugin is not suggested for installation."""
+    @pytest.mark.parametrize("command", ["run", "package", "sanitize"])
+    def test_plugin_that_failed_to_load(
+        self, tmp_path: Path, command: str
+    ) -> None:
+        """Every command gives the cause, not advice to install it again."""
         plugin = MagicMock(value="horus_docker.executor.docker")
         plugin.dist.name = "horus_docker"
         plugin.load.side_effect = ImportError("boom")
         with (
             patch.dict(BaseExecutor.registry),
-            patch.object(auto_registry, "_failed_plugins", set()),
+            patch.object(auto_registry, "_failed_plugins", {}),
         ):
             BaseExecutor.registry.pop("docker", None)
             with patch.object(
@@ -299,12 +304,12 @@ class TestMissingPlugin:
                     executor: {kind: docker, image: alpine}
                     runtime: {kind: command, command: "true"}
                 """,
+                command,
             )
         assert output == (
             f"Error: {wf}, tasks.0.executor: kind 'docker' needs the "
-            "horus-docker plugin, which is installed but failed to load. "
-            f"Available here: {available}\n"
-            "Run with `--no-tui` to see why.\n"
+            "horus-docker plugin, which is installed but failed to load: "
+            f"boom\nAvailable here: {available}\n"
         )
 
     def test_unrecognised_kind_names_no_provider(self, tmp_path: Path) -> None:

@@ -52,8 +52,8 @@ from horus_runtime.registry.providers import PLATFORM_KEYS, PLUGIN_PACKAGES
 HORUS_ENTRY_POINT_PREFIX: str = "horus."
 
 
-_failed_plugins: set[tuple[str, str]] = set()
-"""``(entry point group, package)`` of plugins that raised while loading."""
+_failed_plugins: dict[tuple[str, str], str] = {}
+"""Why a plugin raised while loading, by ``(entry point group, package)``."""
 
 
 def _unknown_key_message(
@@ -66,6 +66,7 @@ def _unknown_key_message(
         "available": ", ".join(sorted(available)),
         "package": PLUGIN_PACKAGES.get((group, key)),
     }
+    error = _failed_plugins.get((group, values["package"] or ""))
     if (group, key) in PLATFORM_KEYS:
         return (
             _(
@@ -75,16 +76,12 @@ def _unknown_key_message(
             )
             % values
         )
-    if (group, values["package"]) in _failed_plugins:
-        return (
-            _(
-                "%(registry_key)s '%(key)s' needs the %(package)s plugin, "
-                "which is installed but failed to load. "
-                "Available here: %(available)s\n"
-                "Run with `--no-tui` to see why."
-            )
-            % values
-        )
+    if error is not None:
+        return _(
+            "%(registry_key)s '%(key)s' needs the %(package)s plugin, "
+            "which is installed but failed to load: %(error)s\n"
+            "Available here: %(available)s"
+        ) % {**values, "error": error}
     if values["package"]:
         return (
             _(
@@ -501,7 +498,7 @@ class AutoRegistry(BaseModel, ABC):
                 except Exception as e:
                     if horus_plugin.dist:
                         name = horus_plugin.dist.name.lower().replace("_", "-")
-                        _failed_plugins.add((group, name))
+                        _failed_plugins[group, name] = str(e)
                     horus_logger.log.error(
                         _("Failed to load plugin %(entry_point)s: %(error)s")
                         % {"entry_point": horus_plugin.value, "error": str(e)}
