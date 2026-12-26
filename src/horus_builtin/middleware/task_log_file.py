@@ -18,10 +18,11 @@
 """Task middleware that writes a per-task log file as a side-artifact."""
 
 import io
+import sys
+import threading
 from collections.abc import Awaitable, Callable
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from typing import TypeVar
+from typing import TextIO, TypeVar
 
 from loguru import logger
 
@@ -32,6 +33,10 @@ from horus_runtime.middleware.task import TaskMiddleware, TaskMiddlewareContext
 
 R = TypeVar("R")
 
+#: Whether this thread is logging a write to stdout or stderr. One for both:
+#: a failure of what went to one is reported on the other.
+_forwarding = threading.local()
+
 
 class _LoguruStream(io.TextIOBase):
     """Forward in-process ``print()``/stdout to loguru, one line at a time.
@@ -39,27 +44,90 @@ class _LoguruStream(io.TextIOBase):
     ``print()`` writes to ``sys.stdout``, which loguru never sees, so task
     output was missing from the per-task log file. Routing it through loguru
     sends it to the per-task log file *and* keeps it visible on the terminal
-    (loguru's own stdout sink), live, instead of swallowing it. loguru holds
-    the original ``sys.stdout``, so forwarding here neither loops nor
-    double-prints.
+    (loguru's own stdout sink), live, instead of swallowing it.
+
+    A write made while loguru handles one of ours goes to *original*: a sink
+    on this stream, or loguru reporting a failed sink on ``sys.stderr``, would
+    otherwise log for ever.
     """
 
-    def __init__(self, level: str) -> None:
-        self._level = level
-        self._buf = ""
+    def __init__(self, original: TextIO) -> None:
+        self.original = original
+        self.installed = True
+        # Partial lines, by task: concurrent tasks share the stream.
+        self._partial: dict[str | None, str] = {}
 
     def write(self, s: str) -> int:
-        self._buf += s
-        while "\n" in self._buf:
-            line, self._buf = self._buf.split("\n", 1)
-            if line:
-                logger.log(self._level, line)
+        if not self.installed or getattr(_forwarding, "active", False):
+            return self.original.write(s)
+        task_id = current_task_id()
+        *lines, partial = (self._partial.pop(task_id, "") + s).split("\n")
+        if partial:
+            self._partial[task_id] = partial
+        for line in lines:
+            self._log(line)
         return len(s)
 
     def flush(self) -> None:
-        if self._buf:
-            logger.log(self._level, self._buf)
-            self._buf = ""
+        if partial := self._partial.pop(current_task_id(), ""):
+            self._log(partial)
+
+    def _log(self, line: str) -> None:
+        if not line:
+            return
+        _forwarding.active = True
+        try:
+            # Tools write progress and chatter to stderr too: not a warning.
+            logger.log("INFO", line)
+        finally:
+            _forwarding.active = False
+
+
+class _OutputCapture:
+    """
+    Send ``sys.stdout`` and ``sys.stderr`` to loguru while any task runs.
+
+    They belong to the process, so one pair serves every concurrent task:
+    installed by the first to start, removed by the last to end. A redirect
+    per task would leave a finished task's stream in place whenever tasks end
+    in another order than the reverse of their start.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._tasks = 0
+        self._streams: tuple[_LoguruStream, _LoguruStream] | None = None
+
+    def __enter__(self) -> None:
+        with self._lock:
+            self._tasks += 1
+            if self._streams is None:
+                self._streams = (
+                    _LoguruStream(sys.stdout),
+                    _LoguruStream(sys.stderr),
+                )
+                sys.stdout, sys.stderr = self._streams
+
+    def __exit__(self, *_exc: object) -> None:
+        with self._lock:
+            if self._streams is None:
+                return
+            out, err = self._streams
+            out.flush()
+            err.flush()
+            self._tasks -= 1
+            if self._tasks:
+                return
+            self._streams = None
+            # Whoever replaced them since keeps theirs.
+            if sys.stdout is out:
+                sys.stdout = out.original
+            if sys.stderr is err:
+                sys.stderr = err.original
+            out.installed = err.installed = False
+
+
+_output_capture = _OutputCapture()
 
 
 class TaskLogFileMiddleware(TaskMiddleware):
@@ -130,20 +198,14 @@ class TaskLogFileMiddleware(TaskMiddleware):
                 FileArtifact(id=log_id, path=log_path)
             )
 
-        # Route the task's print()/stdout (and stderr) through loguru so it
-        # lands in the per-task log and stays live on the terminal.
-        out_stream = _LoguruStream("INFO")
-        # Tools write progress and chatter to stderr; it is not a warning.
-        err_stream = _LoguruStream("INFO")
-
         # A failure is logged by ``BaseTask.run`` while the task is still
         # current, so it lands in this file before any middleware's cleanup.
         try:
-            with redirect_stdout(out_stream), redirect_stderr(err_stream):
+            # The task's print()/stdout and stderr land in its log and stay
+            # live on the terminal.
+            with _output_capture:
                 return await call_next()
         finally:
-            out_stream.flush()
-            err_stream.flush()
             logger.remove(handler_id)
 
 
