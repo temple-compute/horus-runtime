@@ -19,8 +19,11 @@
 
 import asyncio
 import contextlib
+import io
+import logging
 import sys
 import threading
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TextIO, cast
 
@@ -536,3 +539,105 @@ async def test_a_patcher_that_prints_does_not_log_for_ever(
     assert capsys.readouterr().out.count("from the patcher") == 1
     log = (tmp_path / f"{task.id}.log").read_text()
     assert log.count("one line") == 1
+
+
+async def test_a_logging_handler_from_an_earlier_task_still_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A handler keeps the stream it was made with, after that task ended."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    before = sys.stdout, sys.stderr
+    log = logging.getLogger("test_task_log")
+    monkeypatch.setattr(log, "propagate", False)
+
+    async def first() -> None:
+        log.addHandler(logging.StreamHandler())
+        log.warning("from the first")
+
+    async def second() -> None:
+        log.warning("from the second")
+
+    try:
+        for task_id, body in (("a", first), ("b", second)):
+            with running_task(task_id):
+                await TaskLogFileMiddleware().wrap(
+                    TaskMiddlewareContext(task=_make_task(task_id)), body
+                )
+    finally:
+        log.handlers.clear()
+
+    assert "from the first" in (tmp_path / "a.log").read_text()
+    assert "from the second" in (tmp_path / "b.log").read_text()
+    assert (sys.stdout, sys.stderr) == before
+
+
+@pytest.mark.unit
+async def test_a_task_started_after_stdout_was_swapped_is_captured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The dashboard swaps ``sys.stdout`` when it pauses for a prompt."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    swapped = io.StringIO()
+    a_running, b_done = asyncio.Event(), asyncio.Event()
+
+    async def a() -> None:
+        a_running.set()
+        await b_done.wait()
+
+    async def b() -> None:
+        sys.stdout.write("from b\n")
+
+    async def run(task_id: str, body: Callable[[], Awaitable[None]]) -> None:
+        with running_task(task_id):
+            await TaskLogFileMiddleware().wrap(
+                TaskMiddlewareContext(task=_make_task(task_id)), body
+            )
+
+    first = asyncio.create_task(run("a", a))
+    await a_running.wait()
+    monkeypatch.setattr(sys, "stdout", swapped)
+    await run("b", b)
+    b_done.set()
+    await first
+
+    assert "from b" in (tmp_path / "b.log").read_text()
+    assert sys.stdout is swapped
+
+
+@pytest.mark.unit
+async def test_a_task_that_redirects_stdout_keeps_what_it_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A task that starts meanwhile is captured, and takes none of it."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    before = sys.stdout, sys.stderr
+    own = io.StringIO()
+    redirected, b_done = asyncio.Event(), asyncio.Event()
+
+    async def a() -> None:
+        with contextlib.redirect_stdout(own):
+            sys.stdout.write("a1\n")
+            redirected.set()
+            await b_done.wait()
+            sys.stdout.write("a2\n")
+        sys.stdout.write("a3\n")
+
+    async def b() -> None:
+        sys.stdout.write("b1\n")
+
+    async def run(task_id: str, body: Callable[[], Awaitable[None]]) -> None:
+        with running_task(task_id):
+            await TaskLogFileMiddleware().wrap(
+                TaskMiddlewareContext(task=_make_task(task_id)), body
+            )
+
+    first = asyncio.create_task(run("a", a))
+    await redirected.wait()
+    await run("b", b)
+    b_done.set()
+    await first
+
+    assert own.getvalue() == "a1\na2\n"
+    assert "a3" in (tmp_path / "a.log").read_text()
+    assert "b1" in (tmp_path / "b.log").read_text()
+    assert (sys.stdout, sys.stderr) == before
