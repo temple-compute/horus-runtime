@@ -45,9 +45,57 @@ from horus_runtime.registry.exceptions import (
     RegistryKeyAttributeNotDefinedError,
     RegistryKeyIsNoneError,
     RegistryPointExistsError,
+    UnknownKeyError,
 )
+from horus_runtime.registry.providers import PLATFORM_KEYS, PLUGIN_PACKAGES
 
 HORUS_ENTRY_POINT_PREFIX: str = "horus."
+
+
+_failed_plugins: dict[tuple[str, str], str] = {}
+"""Why a plugin raised while loading, by ``(entry point group, package)``."""
+
+
+def _unknown_key_message(
+    group: str, registry_key: str, key: str, available: list[str]
+) -> str:
+    """What is missing and, when its provider is known, how to go on."""
+    values = {
+        "registry_key": registry_key,
+        "key": key,
+        "available": ", ".join(sorted(available)),
+        "package": PLUGIN_PACKAGES.get((group, key)),
+    }
+    error = _failed_plugins.get((group, values["package"] or ""))
+    if (group, key) in PLATFORM_KEYS:
+        return (
+            _(
+                "%(registry_key)s '%(key)s' needs Temple Compute OS. "
+                "Available here: %(available)s\n"
+                "To run on this machine, set it to `{kind: local}`."
+            )
+            % values
+        )
+    if error is not None:
+        return _(
+            "%(registry_key)s '%(key)s' needs the %(package)s plugin, "
+            "which is installed but failed to load: %(error)s\n"
+            "Available here: %(available)s"
+        ) % {**values, "error": error}
+    if values["package"]:
+        return (
+            _(
+                "%(registry_key)s '%(key)s' needs the %(package)s plugin. "
+                "Available here: %(available)s\n"
+                "Run `pip install %(package)s`, or "
+                "`pip install 'horus-runtime[all]'` for every plugin."
+            )
+            % values
+        )
+    return (
+        _("unknown %(registry_key)s '%(key)s'. Available here: %(available)s")
+        % values
+    )
 
 
 class AutoRegistry(BaseModel, ABC):
@@ -291,17 +339,13 @@ class AutoRegistry(BaseModel, ABC):
                 )
             target_origin = origin.registry.get(discriminator)
             if target_origin is None:
-                raise ValueError(
-                    _(
-                        "Unknown %(registry_key)s='%(discriminator)s' for "
-                        "%(origin)s. Registered: %(registered)s"
+                raise UnknownKeyError(
+                    _unknown_key_message(
+                        origin._registry_roots[origin],  # noqa: SLF001
+                        origin.registry_key,
+                        discriminator,
+                        list(origin.registry),
                     )
-                    % {
-                        "registry_key": origin.registry_key,
-                        "discriminator": discriminator,
-                        "origin": origin.__name__,
-                        "registered": tuple(origin.registry.keys()),
-                    }
                 )
             return target_origin.__pydantic_validator__.validate_python(data)
 
@@ -452,6 +496,9 @@ class AutoRegistry(BaseModel, ABC):
                 try:
                     horus_plugin.load()
                 except Exception as e:
+                    if horus_plugin.dist:
+                        name = horus_plugin.dist.name.lower().replace("_", "-")
+                        _failed_plugins[group, name] = str(e)
                     horus_logger.log.error(
                         _("Failed to load plugin %(entry_point)s: %(error)s")
                         % {"entry_point": horus_plugin.value, "error": str(e)}

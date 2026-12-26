@@ -59,3 +59,10 @@ class BaseRegistryClassEntryPointNotDefinedError(RegistryError):
     Exception raised when the developer forgets to add "entry_point" to a
     subclass that directly inherits from AutoRegistry.
     """
+
+
+class UnknownKeyError(ValueError):
+    """
+    Raised when data names a registry key that no loaded plugin registers. A
+    ``ValueError`` so Pydantic reports it with the field it came from.
+    """

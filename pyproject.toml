@@ -40,6 +40,15 @@ dependencies = [
   "rich>=13.7",
 ]
 
+[project.optional-dependencies]
+all = [
+  "horus-agent",
+  "horus-docker",
+  "horus-environments",
+  "horus-singularity",
+  "horus-slurm",
+]
+
 [project.urls]
 Homepage = "https://templecompute.com"
 Documentation = "https://docs.templecompute.com"

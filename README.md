@@ -26,7 +26,7 @@ on your laptop, your Slurm cluster or AWS.
 Install it:
 
 ```bash
-uv add horus-runtime     # or: pip install horus-runtime
+uv add "horus-runtime[all]"  # or: pip install "horus-runtime[all]"
 ```
 
 Save this as `workflow.yaml`:
@@ -147,7 +147,7 @@ Everything below ships with the runtime and is usable straight after install.
 
 ## Ecosystem
 
-Official plugins, installable alongside the runtime:
+Official plugins, installed by `horus-runtime[all]` or one by one:
 
 | Plugin | Adds |
 | --- | --- |
@@ -155,6 +155,7 @@ Official plugins, installable alongside the runtime:
 | [horus-docker](https://github.com/temple-compute/horus-docker) | Execute tasks inside Docker containers. |
 | [horus-singularity](https://github.com/temple-compute/horus-singularity) | Execute tasks inside Singularity/Apptainer containers. |
 | [horus-environments](https://github.com/temple-compute/horus-environments) | Auto-provision per-task Python environments with `uv` or conda. |
+| [horus-agent](https://github.com/temple-compute/horus-agent) | Run tasks on machines that only allow outbound connections. |
 
 And for ready-made workflows: [**Pantheon**](https://github.com/temple-compute/pantheon) is a
 curated library of production workflows: materials properties with machine-learned force
