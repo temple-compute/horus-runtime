@@ -19,6 +19,7 @@
 
 import asyncio
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -317,3 +318,98 @@ async def test_a_failing_sink_does_not_log_for_ever(
     log = (tmp_path / f"{task.id}.log").read_text()
     assert log.count("one line") == 1
     assert "Logging error" not in log
+
+
+@pytest.mark.unit
+async def test_an_enqueued_sink_on_stdout_does_not_log_for_ever(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A sink with ``enqueue=True`` writes from its own thread: what it writes to
+    the captured stdout must not become another record.
+    """
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    task = _make_task()
+    calls = 0
+
+    def sink(message: str) -> None:
+        nonlocal calls
+        calls += 1
+        if calls <= 50:  # Fail on a loop, do not hang on it.
+            sys.stdout.write(message)
+
+    async def call_next() -> None:
+        handler_id = logger.add(sink, enqueue=True)
+        try:
+            sys.stdout.write("one line\n")
+            await asyncio.sleep(0.3)
+        finally:
+            logger.remove(handler_id)
+
+    with running_task(task.id):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=task), call_next
+        )
+
+    assert calls == 1
+
+
+@pytest.mark.unit
+async def test_a_write_from_outside_any_task_is_not_logged(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Loguru reports a failed ``enqueue=True`` sink (the run's log file on a full
+    disk) on ``sys.stderr`` from that sink's thread. Logging the report hangs
+    the run, so it goes to the real stream as it is.
+    """
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    task = _make_task()
+    records: list[str] = []
+
+    async def call_next() -> None:
+        handler_id = logger.add(records.append, format="{message}")
+        thread = threading.Thread(target=sys.stderr.write, args=("report\n",))
+        thread.start()
+        thread.join()
+        logger.remove(handler_id)
+
+    with running_task(task.id):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=task), call_next
+        )
+
+    assert records == []
+    assert capsys.readouterr().err == "report\n"
+
+
+@pytest.mark.unit
+async def test_stdout_is_restored_when_the_last_flush_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    An unfinished line is logged as the task ends: a sink that raises then
+    must not leave the capture in place for the rest of the process.
+    """
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    before = sys.stdout, sys.stderr
+    task = _make_task()
+
+    def broken(_message: object) -> None:
+        raise OSError("disk full")
+
+    async def call_next() -> None:
+        sys.stdout.write("no newline")
+
+    handler_id = logger.add(broken, catch=False)
+    try:
+        with running_task(task.id), pytest.raises(OSError, match="disk full"):
+            await TaskLogFileMiddleware().wrap(
+                TaskMiddlewareContext(task=task), call_next
+            )
+    finally:
+        logger.remove(handler_id)
+
+    assert (sys.stdout, sys.stderr) == before

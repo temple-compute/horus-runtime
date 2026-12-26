@@ -48,7 +48,9 @@ class _LoguruStream(io.TextIOBase):
 
     A write made while loguru handles one of ours goes to *original*: a sink
     on this stream, or loguru reporting a failed sink on ``sys.stderr``, would
-    otherwise log for ever.
+    otherwise log for ever. So does a write from outside any task: a sink with
+    ``enqueue=True`` makes both from its own thread, and no task log would
+    take the line.
     """
 
     def __init__(self, original: TextIO) -> None:
@@ -58,9 +60,13 @@ class _LoguruStream(io.TextIOBase):
         self._partial: dict[str | None, str] = {}
 
     def write(self, s: str) -> int:
-        if not self.installed or getattr(_forwarding, "active", False):
-            return self.original.write(s)
         task_id = current_task_id()
+        if (
+            not self.installed
+            or task_id is None
+            or getattr(_forwarding, "active", False)
+        ):
+            return self.original.write(s)
         *lines, partial = (self._partial.pop(task_id, "") + s).split("\n")
         if partial:
             self._partial[task_id] = partial
@@ -113,18 +119,19 @@ class _OutputCapture:
             if self._streams is None:
                 return
             out, err = self._streams
-            out.flush()
-            err.flush()
             self._tasks -= 1
-            if self._tasks:
-                return
-            self._streams = None
-            # Whoever replaced them since keeps theirs.
-            if sys.stdout is out:
-                sys.stdout = out.original
-            if sys.stderr is err:
-                sys.stderr = err.original
-            out.installed = err.installed = False
+            try:
+                out.flush()
+                err.flush()
+            finally:
+                if not self._tasks:
+                    self._streams = None
+                    # Whoever replaced them since keeps theirs.
+                    if sys.stdout is out:
+                        sys.stdout = out.original
+                    if sys.stderr is err:
+                        sys.stderr = err.original
+                    out.installed = err.installed = False
 
 
 _output_capture = _OutputCapture()
