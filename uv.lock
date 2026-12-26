@@ -16,12 +16,51 @@ wheels = [
 ]
 
 [[package]]
+name = "anyio"
+version = "4.14.2"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.15'",
+]
+dependencies = [
+    { name = "idna" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/61/cc/a381afa6efea9f496eff839d4a6a1aed3bfafc7b3ab4b0d1b243a12573dd/anyio-4.14.2.tar.gz", hash = "sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f", size = 260176, upload-time = "2026-07-12T20:29:07.082Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/35/f2287558c17e29fafc8ef3daf819bb9834061cfa43bff8014f7df7f63bdc/anyio-4.14.2-py3-none-any.whl", hash = "sha256:9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494", size = 125813, upload-time = "2026-07-12T20:29:05.763Z" },
+]
+
+[[package]]
+name = "anyio"
+version = "4.16.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.15'",
+]
+dependencies = [
+    { name = "idna" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl", hash = "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026", size = 134521, upload-time = "2026-11-01T11:20:05.59Z" },
+]
+
+[[package]]
 name = "babel"
 version = "2.18.0"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7d/b2/51899539b6ceeeb420d40ed3cd4b7a40519404f9baf3d4ac99dc413a834b/babel-2.18.0.tar.gz", hash = "sha256:b80b99a14bd085fcacfa15c9165f651fbb3406e66cc603abf11c5750937c992d", size = 9959554, upload-time = "2026-02-01T12:30:56.078Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/77/f5/21d2de20e8b8b0408f0681956ca2c69f1320a3848ac50e6e7f39c6159675/babel-2.18.0-py3-none-any.whl", hash = "sha256:e2b422b277c2b9a9630c1d7903c2a00d0830c409c59ac8cae9081c92f1aeba35", size = 10196845, upload-time = "2026-02-01T12:30:53.445Z" },
+]
+
+[[package]]
+name = "certifi"
+version = "2026.11.20"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz", hash = "sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e", size = 128901, upload-time = "2026-11-20T23:37:49.522Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl", hash = "sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f", size = 127913, upload-time = "2026-11-20T23:37:48.117Z" },
 ]
 
 [[package]]
@@ -148,6 +187,15 @@ wheels = [
 ]
 
 [[package]]
+name = "h11"
+version = "0.16.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/ee/02a2c011bdab74c6fb3c75474d40b3052059d95df7e73351460c8588d963/h11-0.16.0.tar.gz", hash = "sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1", size = 101250, upload-time = "2025-04-24T03:35:25.427Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl", hash = "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86", size = 37515, upload-time = "2025-04-24T03:35:24.344Z" },
+]
+
+[[package]]
 name = "hatchling"
 version = "1.30.1"
 source = { registry = "https://pypi.org/simple" }
@@ -163,6 +211,46 @@ wheels = [
 ]
 
 [[package]]
+name = "horus-agent"
+version = "2026.12.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "horus-runtime" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7f/7d/ed74658f524c3ebbd201221e127c31a925c2eff55924e1c7b36d3b1b8115/horus_agent-2026.12.4.tar.gz", hash = "sha256:0300b7624cf956b546012d6edceb3ddc80c8edc4ef0dc4b247cb981415bcf1b1", size = 179939, upload-time = "2026-12-04T16:08:40.364Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9f/83/8e39685d260e823885b8537377f1a7befebefbb14e80a3cbc82af79c8775/horus_agent-2026.12.4-py3-none-any.whl", hash = "sha256:ac0f49814551d66a2ff63cc86f48907205a6c71f543ffa43be6260c41b1523ee", size = 116018, upload-time = "2026-12-04T16:08:39.037Z" },
+]
+
+[[package]]
+name = "horus-docker"
+version = "0.3.8"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "horus-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4d/69/0c7954bcd6ee3f3b961d1fbc3d56ee59424c1e154f83d950d1823f2f1b46/horus_docker-0.3.8.tar.gz", hash = "sha256:c64084fed2ca75379a9c8c6187d8aeed5b512177e326af83b4262ae4b86c5a8b", size = 73605, upload-time = "2026-11-19T21:37:36.268Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/44/53/601e0ff70fe9759f07c78b30248574e50f89e49090e5e06e1995cb602278/horus_docker-0.3.8-py3-none-any.whl", hash = "sha256:3bdda59e0c3aee9663c52a04a38af28c9cd8df92059b917afee03a5936fbb449", size = 15315, upload-time = "2026-11-19T21:37:35.135Z" },
+]
+
+[[package]]
+name = "horus-environments"
+version = "0.1.9"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "horus-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/50/2e/a82210156aac32e734b454e3291308d9c081b9f32cf9fba6ed80f9d2456a/horus_environments-0.1.9.tar.gz", hash = "sha256:0a019c27d2457baca2b03b01c0806e6e7207d59db4a2ba56d188740c6dc223ca", size = 21825, upload-time = "2026-12-04T14:18:16.019Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/90/a6/20748dcfa829d5328fc5b1999100ba724498ed46df47867f492431ea088d/horus_environments-0.1.9-py3-none-any.whl", hash = "sha256:41ef2471c6c2171e7c9623ea52a23b26ce1b1c34a2820a2cd2cd9f1d71959a1b", size = 12533, upload-time = "2026-12-04T14:18:14.901Z" },
+]
+
+[[package]]
 name = "horus-runtime"
 source = { editable = "." }
 dependencies = [
@@ -173,6 +261,15 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pyyaml" },
     { name = "rich" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "horus-agent" },
+    { name = "horus-docker" },
+    { name = "horus-environments" },
+    { name = "horus-singularity" },
+    { name = "horus-slurm" },
 ]
 
 [package.dev-dependencies]
@@ -193,12 +290,18 @@ dev = [
 requires-dist = [
     { name = "click", specifier = ">=8.3.3" },
     { name = "cloudpickle", specifier = ">=3.0" },
+    { name = "horus-agent", marker = "extra == 'all'" },
+    { name = "horus-docker", marker = "extra == 'all'" },
+    { name = "horus-environments", marker = "extra == 'all'" },
+    { name = "horus-singularity", marker = "extra == 'all'" },
+    { name = "horus-slurm", marker = "extra == 'all'" },
     { name = "loguru", specifier = "~=0.7" },
     { name = "pydantic", specifier = "~=2.0" },
     { name = "pydantic-settings", specifier = "~=2.0" },
     { name = "pyyaml", specifier = "~=6.0" },
     { name = "rich", specifier = ">=13.7" },
 ]
+provides-extras = ["all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -215,12 +318,74 @@ dev = [
 ]
 
 [[package]]
+name = "horus-singularity"
+version = "0.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "horus-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5d/9b/26a5adbc82a95860bdcb03c215ee27805a2c07d94d195713599f5832d977/horus_singularity-0.4.1.tar.gz", hash = "sha256:a962e4d7565cb292a59bddf1808e78003a4a05a6270d880bf86b1ba6a852a788", size = 61443, upload-time = "2026-11-07T09:57:10.73Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/91/aa/58a7b837c2e5e403de4081f3dd1a4af38bb713d7c5afde9906660b1db17b/horus_singularity-0.4.1-py3-none-any.whl", hash = "sha256:fe86a160c2e0cbfe337ff75070d54aac508145df5629d32a0f4498ae67d0ea30", size = 10656, upload-time = "2026-11-07T09:57:09.237Z" },
+]
+
+[[package]]
+name = "horus-slurm"
+version = "2026.12.16"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "horus-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a4/fe/24a63b3d3805ebae082f5c2474050e8f4cd84a6eca7a507ab62b4de426c3/horus_slurm-2026.12.16.tar.gz", hash = "sha256:8e8e879e6a9354e486000ce90e8f7126f7d67ef7a2c091520057c2cd3b5ebd8c", size = 145817, upload-time = "2026-12-16T17:43:25.725Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e1/c7/266852343bdf5757bae99969329a0514a9b8231c449935011b307a859add/horus_slurm-2026.12.16-py3-none-any.whl", hash = "sha256:be48cda984d58b3d7ce016cb373fb715c8d909569b34b11b94fad1b665e79a2f", size = 50330, upload-time = "2026-12-16T17:43:24.749Z" },
+]
+
+[[package]]
+name = "httpcore"
+version = "1.0.9"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "h11" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/06/94/82699a10bca87a5556c9c59b5963f2d039dbd239f25bc2a63907a05a14cb/httpcore-1.0.9.tar.gz", hash = "sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8", size = 85484, upload-time = "2025-04-24T22:06:22.219Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl", hash = "sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55", size = 78784, upload-time = "2025-04-24T22:06:20.566Z" },
+]
+
+[[package]]
+name = "httpx"
+version = "0.28.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio", version = "4.14.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
+    { name = "anyio", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
+    { name = "certifi" },
+    { name = "httpcore" },
+    { name = "idna" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b1/df/48c586a5fe32a0f01324ee087459e112ebb7224f646c0b5023f5e79e9956/httpx-0.28.1.tar.gz", hash = "sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc", size = 141406, upload-time = "2024-12-06T15:37:23.222Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl", hash = "sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad", size = 73517, upload-time = "2024-12-06T15:37:21.509Z" },
+]
+
+[[package]]
 name = "identify"
 version = "2.6.19"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/52/63/51723b5f116cc04b061cb6f5a561790abf249d25931d515cd375e063e0f4/identify-2.6.19.tar.gz", hash = "sha256:6be5020c38fcb07da56c53733538a3081ea5aa70d36a156f83044bfbf9173842", size = 99567, upload-time = "2026-04-17T18:39:50.265Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/94/84/d9273cd09688070a6523c4aee4663a8538721b2b755c4962aafae0011e72/identify-2.6.19-py2.py3-none-any.whl", hash = "sha256:20e6a87f786f768c092a721ad107fc9df0eb89347be9396cadf3f4abbd1fb78a", size = 99397, upload-time = "2026-04-17T18:39:49.221Z" },
+]
+
+[[package]]
+name = "idna"
+version = "3.22"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f4/93/83426e4c44739bb1a111a50d9bbb4a6153da9626b0a662a5abf646d95a02/idna-3.22.tar.gz", hash = "sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed", size = 227462, upload-time = "2026-12-10T23:00:32.737Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl", hash = "sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4", size = 70668, upload-time = "2026-12-10T23:00:31.536Z" },
 ]
 
 [[package]]

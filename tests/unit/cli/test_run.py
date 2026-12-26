@@ -21,11 +21,14 @@ Unit tests for the ``horus run`` CLI command.
 
 import textwrap
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
 
 from horus_runtime.cli import main
+from horus_runtime.core.executor.base import BaseExecutor
+from horus_runtime.core.target.base import BaseTarget
 
 
 def _write_workflow(
@@ -203,3 +206,85 @@ class TestNoSkipOptions:
         )
         assert result.exit_code == 0, result.output
         assert _run_count(marker) == 1
+
+
+@pytest.mark.unit
+class TestMissingPlugin:
+    """A kind no loaded plugin registers exits with a readable error."""
+
+    @staticmethod
+    def _run(tmp_path: Path, content: str) -> tuple[str, str]:
+        wf = tmp_path / "workflow.yaml"
+        wf.write_text(textwrap.dedent(content))
+        result = CliRunner().invoke(main, ["run", str(wf), "--no-tui"])
+        assert result.exit_code == 1
+        return str(wf), result.output[result.output.index("Error: ") :]
+
+    def test_platform_kind(self, tmp_path: Path) -> None:
+        """A named platform target points at Temple Compute OS and `local`."""
+        with patch.dict(BaseTarget.registry):
+            BaseTarget.registry.pop("terraform", None)
+            available = ", ".join(sorted(BaseTarget.registry))
+            wf, output = self._run(
+                tmp_path,
+                """\
+                name: wf
+                kind: horus_workflow
+                targets:
+                  node: {kind: terraform, instance_type: g6.xlarge}
+                tasks: []
+                """,
+            )
+        assert output == (
+            f"Error: {wf}, targets.node: kind 'terraform' needs Temple "
+            f"Compute OS. Available here: {available}\n"
+            "To run on this machine, set it to `{kind: local}`.\n"
+        )
+
+    def test_plugin_kind_and_other_errors(self, tmp_path: Path) -> None:
+        """A repeated kind is listed once, next to unrelated errors."""
+        with patch.dict(BaseExecutor.registry):
+            BaseExecutor.registry.pop("docker", None)
+            available = ", ".join(sorted(BaseExecutor.registry))
+            wf, output = self._run(
+                tmp_path,
+                """\
+                name: wf
+                kind: horus_workflow
+                tasks:
+                  - &task
+                    id: a
+                    name: a
+                    kind: horus_task
+                    executor: {kind: docker, image: alpine}
+                    runtime: {kind: command, command: "true"}
+                  - {<<: *task, id: b}
+                  - {<<: *task, id: c, name: [], executor: {kind: shell}}
+                """,
+            )
+        assert output == (
+            f"Error: {wf}, tasks.0.executor (+1): kind 'docker' needs the "
+            f"horus-docker plugin. Available here: {available}\n"
+            "Run `pip install horus-docker`, or "
+            "`pip install 'horus-runtime[all]'` for every plugin.\n"
+            f"{wf}, tasks.2.name: Input should be a valid string\n"
+        )
+
+    def test_unrecognised_kind_names_no_provider(self, tmp_path: Path) -> None:
+        """A typo, or a known kind in the wrong field, promises nothing."""
+        available = ", ".join(sorted(BaseTarget.registry))
+        for kind in ("locla", "docker"):
+            wf, output = self._run(
+                tmp_path,
+                f"""\
+                name: wf
+                kind: horus_workflow
+                targets:
+                  node: {{kind: {kind}}}
+                tasks: []
+                """,
+            )
+            assert output == (
+                f"Error: {wf}, targets.node: unknown kind '{kind}'. "
+                f"Available here: {available}\n"
+            )

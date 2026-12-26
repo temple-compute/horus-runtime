@@ -24,6 +24,7 @@ import asyncio
 from pathlib import Path
 
 import click
+from pydantic import ValidationError
 
 from horus_builtin.tui import render_workflow
 from horus_runtime.context import HorusContext
@@ -31,8 +32,34 @@ from horus_runtime.core.workflow.base import BaseWorkflow
 from horus_runtime.i18n import tr as _
 from horus_runtime.logging import horus_logger
 from horus_runtime.packaging import package_workflow
+from horus_runtime.registry.exceptions import UnknownKeyError
 from horus_runtime.sanitize import find_root_inputs, sanitize_workflow
 from horus_runtime.version import __version__ as horus_version
+
+
+def _error_text(workflow_yaml: Path, exc: Exception) -> str:
+    """
+    The text to exit with. When a plugin is missing, each distinct problem
+    once with its file and field, instead of Pydantic's dump.
+    """
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    fields: dict[str, list[str]] = {}
+    missing_plugin = False
+    for error in exc.errors():
+        cause = error.get("ctx", {}).get("error")
+        missing_plugin |= isinstance(cause, UnknownKeyError)
+        text = str(cause) if cause else error["msg"]
+        field = ".".join(str(part) for part in error["loc"])
+        fields.setdefault(text, []).append(field)
+    if not missing_plugin:
+        return str(exc)
+    return "\n".join(
+        f"{workflow_yaml}, {first}"
+        + (f" (+{len(rest)})" if rest else "")
+        + f": {text}"
+        for text, (first, *rest) in fields.items()
+    )
 
 
 @click.group(invoke_without_command=True)
@@ -143,7 +170,7 @@ def run(
         raise
     except Exception as exc:
         # Surface any workflow/loading failure as a non-zero CLI exit.
-        raise click.ClickException(str(exc)) from exc
+        raise click.ClickException(_error_text(workflow_yaml, exc)) from exc
     finally:
         ctx.shutdown()
 
@@ -174,7 +201,7 @@ def package(workflow_yaml: Path, output: Path | None) -> None:
     except click.ClickException:
         raise
     except Exception as exc:
-        raise click.ClickException(str(exc)) from exc
+        raise click.ClickException(_error_text(workflow_yaml, exc)) from exc
     finally:
         ctx.shutdown()
 
@@ -241,7 +268,7 @@ def sanitize(workflow_yaml: Path, output: Path | None, yes: bool) -> None:
     except click.ClickException:
         raise
     except Exception as exc:
-        raise click.ClickException(str(exc)) from exc
+        raise click.ClickException(_error_text(workflow_yaml, exc)) from exc
     finally:
         ctx.shutdown()
 
@@ -275,7 +302,7 @@ def sanitize(workflow_yaml: Path, output: Path | None, yes: bool) -> None:
             workflow_yaml, output, accept
         )
     except Exception as exc:
-        raise click.ClickException(str(exc)) from exc
+        raise click.ClickException(_error_text(workflow_yaml, exc)) from exc
 
     for root in promoted:
         click.echo(f"  + artifacts/{root.root_id} ({root.path})")

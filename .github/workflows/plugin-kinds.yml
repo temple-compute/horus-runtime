@@ -1,0 +1,31 @@
+name: Plugin kinds
+
+# Checks the unknown-kind messages against the newest published plugins.
+# Weekly too: a plugin release does not touch this repository.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-kinds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # plugins require a minimum runtime version, read from tags
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+
+      - name: Install the newest plugins
+        run: uv sync --python 3.13 --upgrade --group dev --extra all
+
+      - name: Compare with the published plugins
+        run: uv run --no-sync pytest --no-cov tests/integration/test_plugin_kinds.py

@@ -352,6 +352,19 @@ class TestSubworkflowScope:
         with pytest.raises(ValidationError, match="unknown target 'light'"):
             HorusWorkflow.model_validate(_doc([_sub("sub", body)], HEAVY))
 
+    def test_bad_target_in_a_body_reports_its_path(self) -> None:
+        """An invalid named target is located in the outermost document."""
+        body = {**_doc([]), "targets": {"node": {"kind": "nope"}}}
+        with pytest.raises(ValidationError) as caught:
+            HorusWorkflow.model_validate(_doc([_sub("s", body)]))
+        assert caught.value.errors()[0]["loc"] == (
+            "tasks",
+            0,
+            "body",
+            "targets",
+            "node",
+        )
+
     def test_nested_sub_sees_the_grandparent_targets(self) -> None:
         """A raw ``sub:`` inside a body resolves refs to the outer scope."""
         nested = _doc([_task("leaf", {"ref": "heavy"})])
