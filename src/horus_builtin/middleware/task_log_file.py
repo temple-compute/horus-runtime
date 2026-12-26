@@ -90,6 +90,7 @@ class _LoguruStream(io.TextIOBase):
         *lines, partial = (self._partial.pop(task_id, "") + s).split("\n")
         if partial:
             self._partial[task_id] = partial
+            _output_capture.flush_at_exit(self)
         for line in lines:
             self._log(line)
         return len(s)
@@ -114,10 +115,10 @@ class _OutputCapture:
     Send ``sys.stdout`` and ``sys.stderr`` to loguru while any task runs.
 
     They belong to the process, so concurrent tasks share the streams: put in
-    place when a task starts and finds others there (the first one, or any
-    after the dashboard swapped them), removed by the last to end. A redirect
-    per task would leave a finished task's stream in place whenever tasks end
-    in another order than the reverse of their start.
+    place when a task starts and finds others there (it is the first one, or
+    another is redirecting its own output), removed by the last to end. A
+    redirect per task would leave a finished task's stream in place whenever
+    tasks end in another order than the reverse of their start.
     """
 
     def __init__(self) -> None:
@@ -130,6 +131,11 @@ class _OutputCapture:
         """Whether any task is running."""
         return bool(self._running)
 
+    def flush_at_exit(self, stream: _LoguruStream) -> None:
+        """Log what *stream* holds of a task when that task ends."""
+        if stream not in self._streams:
+            self._streams.append(stream)
+
     def __enter__(self) -> None:
         with self._lock:
             for name in ("stdout", "stderr"):
@@ -137,8 +143,7 @@ class _OutputCapture:
                 if not isinstance(current, _LoguruStream):
                     current = _LoguruStream(current, set(self._running))
                     setattr(sys, name, current)
-                if current not in self._streams:
-                    self._streams.append(current)
+                self.flush_at_exit(current)
             self._running.append(current_task_id())
 
     def __exit__(self, *_exc: object) -> None:

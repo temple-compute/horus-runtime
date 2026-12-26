@@ -30,7 +30,7 @@ import time
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from typing import TYPE_CHECKING, ClassVar, NamedTuple
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, TextIO
 
 from pydantic import PrivateAttr
 from rich.columns import Columns
@@ -360,6 +360,10 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
     _last_transfer: tuple[str, float] | None = PrivateAttr(default=None)
     _error: tuple[str, str] | None = PrivateAttr(default=None)
     _paused: bool = PrivateAttr(default=False)
+    # stdout and stderr: as they were before the dashboard, for a prompt to
+    # use, and as a pause found them, to put back after it.
+    _terminal: tuple[TextIO, TextIO] | None = PrivateAttr(default=None)
+    _captured: tuple[TextIO, TextIO] | None = PrivateAttr(default=None)
     _finished: bool = PrivateAttr(default=False)
     _finished_at: float | None = PrivateAttr(default=None)
 
@@ -413,7 +417,11 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
 
         Redirects loguru's terminal sink into the log pane for the duration so
         log lines never corrupt the display, restoring it on exit.
+
+        Rich must not redirect stdout and stderr itself: while tasks run
+        ``TaskLogFileMiddleware`` does, and Rich would undo it at every pause.
         """
+        self._terminal = sys.stdout, sys.stderr
         horus_logger.redirect_terminal(self._log_sink)
         self._started_at = time.monotonic()
         view = _DashboardView(self)
@@ -424,6 +432,8 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
                 refresh_per_second=_REFRESH_HZ,
                 transient=False,
                 screen=True,
+                redirect_stdout=False,
+                redirect_stderr=False,
             ) as live:
                 self._live = live
                 try:
@@ -471,14 +481,22 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
             self._last_transfer = (event.artifact_id, time.monotonic())
 
     def _pause(self) -> None:
-        """Stop the Live so an interaction prompt has a clean terminal."""
+        """
+        Stop the Live so an interaction prompt has a clean terminal, and let
+        it write there: the output of the task that asks goes to its log.
+        """
         if self._live is not None and not self._paused:
             self._live.stop()
+            self._captured = sys.stdout, sys.stderr
+            if self._terminal is not None:
+                sys.stdout, sys.stderr = self._terminal
             self._paused = True
 
     def _resume(self) -> None:
         """Restart the Live after an interaction completes."""
         if self._live is not None and self._paused:
+            if self._captured is not None:
+                sys.stdout, sys.stderr = self._captured
             self._live.start(refresh=True)
             self._paused = False
 

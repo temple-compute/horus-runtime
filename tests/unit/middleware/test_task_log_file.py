@@ -29,7 +29,9 @@ from typing import TextIO, cast
 
 import pytest
 from loguru import logger
+from rich.console import Console
 
+from horus_builtin.event.tui_subscriber import WorkflowTUISubscriber
 from horus_builtin.executor.shell import ShellExecutor
 from horus_builtin.middleware.task_log_file import (
     TaskLogFileMiddleware,
@@ -556,6 +558,10 @@ async def test_a_logging_handler_from_an_earlier_task_still_logs(
 
     async def second() -> None:
         log.warning("from the second")
+        # No newline at the end: logged when the task ends.
+        cast(logging.StreamHandler[TextIO], log.handlers[0]).stream.write(
+            "unfinished"
+        )
 
     try:
         for task_id, body in (("a", first), ("b", second)):
@@ -568,24 +574,41 @@ async def test_a_logging_handler_from_an_earlier_task_still_logs(
 
     assert "from the first" in (tmp_path / "a.log").read_text()
     assert "from the second" in (tmp_path / "b.log").read_text()
+    assert "unfinished" in (tmp_path / "b.log").read_text()
     assert (sys.stdout, sys.stderr) == before
 
 
 @pytest.mark.unit
-async def test_a_task_started_after_stdout_was_swapped_is_captured(
+async def test_a_dashboard_pause_shows_the_prompt_and_keeps_the_logs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The dashboard swaps ``sys.stdout`` when it pauses for a prompt."""
+    """
+    While a prompt is up the terminal is the prompt's; the task that asked,
+    and one that starts meanwhile, log all they write from then on.
+    """
     monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
-    swapped = io.StringIO()
-    a_running, b_done = asyncio.Event(), asyncio.Event()
+    terminal = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", terminal)
+    b_started, answered = asyncio.Event(), asyncio.Event()
+    tui = WorkflowTUISubscriber()
+    # As in a terminal, where Rich's own redirection would be on.
+    tui._console = Console(file=io.StringIO(), force_terminal=True)
 
-    async def a() -> None:
-        a_running.set()
-        await b_done.wait()
+    async def asks() -> None:
+        sys.stdout.write("a-before\n")
+        tui._pause()
+        sys.stdout.write("question")
+        second = asyncio.create_task(run("b", other))
+        await b_started.wait()
+        tui._resume()
+        answered.set()
+        sys.stdout.write("a-after\n")
+        await second
 
-    async def b() -> None:
-        sys.stdout.write("from b\n")
+    async def other() -> None:
+        b_started.set()
+        await answered.wait()
+        sys.stdout.write("b-after\n")
 
     async def run(task_id: str, body: Callable[[], Awaitable[None]]) -> None:
         with running_task(task_id):
@@ -593,15 +616,16 @@ async def test_a_task_started_after_stdout_was_swapped_is_captured(
                 TaskMiddlewareContext(task=_make_task(task_id)), body
             )
 
-    first = asyncio.create_task(run("a", a))
-    await a_running.wait()
-    monkeypatch.setattr(sys, "stdout", swapped)
-    await run("b", b)
-    b_done.set()
-    await first
+    with tui.live():
+        await run("a", asks)
 
-    assert "from b" in (tmp_path / "b.log").read_text()
-    assert sys.stdout is swapped
+    assert "question" in terminal.getvalue()
+    log = (tmp_path / "a.log").read_text()
+    assert "a-before" in log
+    assert "a-after" in log
+    assert "question" not in log
+    assert "b-after" in (tmp_path / "b.log").read_text()
+    assert sys.stdout is terminal
 
 
 @pytest.mark.unit
