@@ -52,6 +52,10 @@ from horus_runtime.registry.providers import PLATFORM_KEYS, PLUGIN_PACKAGES
 HORUS_ENTRY_POINT_PREFIX: str = "horus."
 
 
+_failed_plugins: set[tuple[str, str]] = set()
+"""``(entry point group, package)`` of plugins that raised while loading."""
+
+
 def _unknown_key_message(
     group: str, registry_key: str, key: str, available: list[str]
 ) -> str:
@@ -68,6 +72,16 @@ def _unknown_key_message(
                 "%(registry_key)s '%(key)s' needs Temple Compute OS. "
                 "Available here: %(available)s\n"
                 "To run on this machine, set it to `{kind: local}`."
+            )
+            % values
+        )
+    if (group, values["package"]) in _failed_plugins:
+        return (
+            _(
+                "%(registry_key)s '%(key)s' needs the %(package)s plugin, "
+                "which is installed but failed to load. "
+                "Available here: %(available)s\n"
+                "Run with `--no-tui` to see why."
             )
             % values
         )
@@ -485,6 +499,9 @@ class AutoRegistry(BaseModel, ABC):
                 try:
                     horus_plugin.load()
                 except Exception as e:
+                    if horus_plugin.dist:
+                        name = horus_plugin.dist.name.lower().replace("_", "-")
+                        _failed_plugins.add((group, name))
                     horus_logger.log.error(
                         _("Failed to load plugin %(entry_point)s: %(error)s")
                         % {"entry_point": horus_plugin.value, "error": str(e)}

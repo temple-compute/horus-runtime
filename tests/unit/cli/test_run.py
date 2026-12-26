@@ -21,7 +21,7 @@ Unit tests for the ``horus run`` CLI command.
 
 import textwrap
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
@@ -29,6 +29,8 @@ from click.testing import CliRunner
 from horus_runtime.cli import main
 from horus_runtime.core.executor.base import BaseExecutor
 from horus_runtime.core.target.base import BaseTarget
+from horus_runtime.registry import auto_registry
+from horus_runtime.registry.auto_registry import AutoRegistry
 
 
 def _write_workflow(
@@ -268,6 +270,41 @@ class TestMissingPlugin:
             "Run `pip install horus-docker`, or "
             "`pip install 'horus-runtime[all]'` for every plugin.\n"
             f"{wf}, tasks.2.name: Input should be a valid string\n"
+        )
+
+    def test_plugin_that_failed_to_load(self, tmp_path: Path) -> None:
+        """An installed plugin is not suggested for installation."""
+        plugin = MagicMock(value="horus_docker.executor.docker")
+        plugin.dist.name = "horus_docker"
+        plugin.load.side_effect = ImportError("boom")
+        with (
+            patch.dict(BaseExecutor.registry),
+            patch.object(auto_registry, "_failed_plugins", set()),
+        ):
+            BaseExecutor.registry.pop("docker", None)
+            with patch.object(
+                auto_registry, "entry_points", return_value=[plugin]
+            ):
+                AutoRegistry.init_registry([BaseExecutor])
+            available = ", ".join(sorted(BaseExecutor.registry))
+            wf, output = self._run(
+                tmp_path,
+                """\
+                name: wf
+                kind: horus_workflow
+                tasks:
+                  - id: a
+                    name: a
+                    kind: horus_task
+                    executor: {kind: docker, image: alpine}
+                    runtime: {kind: command, command: "true"}
+                """,
+            )
+        assert output == (
+            f"Error: {wf}, tasks.0.executor: kind 'docker' needs the "
+            "horus-docker plugin, which is installed but failed to load. "
+            f"Available here: {available}\n"
+            "Run with `--no-tui` to see why.\n"
         )
 
     def test_unrecognised_kind_names_no_provider(self, tmp_path: Path) -> None:

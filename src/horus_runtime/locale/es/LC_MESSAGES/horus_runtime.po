@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: horus-runtime 0.0.1\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-26 13:28+0100\n"
+"POT-Creation-Date: 2026-12-26 13:50+0100\n"
 "PO-Revision-Date: 2026-07-20 13:50+0200\n"
 "Last-Translator: Christian Domínguez "
 "<christian.dominguez@templecompute.com>\n"
@@ -710,7 +710,7 @@ msgstr ""
 msgid "Error loading middleware: %(error)s"
 msgstr "Error al cargar el middleware: %(error)s"
 
-#: src/horus_runtime/registry/auto_registry.py:68
+#: src/horus_runtime/registry/auto_registry.py:72
 #, python-brace-format, python-format
 msgid ""
 "%(registry_key)s '%(key)s' needs Temple Compute OS. Available here: "
@@ -721,7 +721,18 @@ msgstr ""
 "%(available)s\n"
 "Para ejecutarlo en esta máquina, ponlo a `{kind: local}`."
 
-#: src/horus_runtime/registry/auto_registry.py:77
+#: src/horus_runtime/registry/auto_registry.py:81
+#, python-format
+msgid ""
+"%(registry_key)s '%(key)s' needs the %(package)s plugin, which is "
+"installed but failed to load. Available here: %(available)s\n"
+"Run with `--no-tui` to see why."
+msgstr ""
+"%(registry_key)s '%(key)s' necesita el plugin %(package)s, que está "
+"instalado pero no se ha podido cargar. Disponibles aquí: %(available)s\n"
+"Ejecuta con `--no-tui` para ver por qué."
+
+#: src/horus_runtime/registry/auto_registry.py:91
 #, python-format
 msgid ""
 "%(registry_key)s '%(key)s' needs the %(package)s plugin. Available here: "
@@ -729,17 +740,17 @@ msgid ""
 "Run `pip install %(package)s`, or `pip install 'horus-runtime[all]'` for "
 "every plugin."
 msgstr ""
-"%(registry_key)s '%(key)s' necesita el plugin %(package)s. Disponibles aquí:"
-" %(available)s\n"
-"Ejecuta `pip install %(package)s`, o `pip install 'horus-runtime[all]'` para"
-" todos los plugins."
+"%(registry_key)s '%(key)s' necesita el plugin %(package)s. Disponibles "
+"aquí: %(available)s\n"
+"Ejecuta `pip install %(package)s`, o `pip install 'horus-runtime[all]'` "
+"para todos los plugins."
 
-#: src/horus_runtime/registry/auto_registry.py:85
+#: src/horus_runtime/registry/auto_registry.py:99
 #, python-format
 msgid "unknown %(registry_key)s '%(key)s'. Available here: %(available)s"
 msgstr "%(registry_key)s '%(key)s' desconocido. Disponibles aquí: %(available)s"
 
-#: src/horus_runtime/registry/auto_registry.py:195
+#: src/horus_runtime/registry/auto_registry.py:209
 #, python-format
 msgid ""
 "%(entry_point)s already exists in the registry. Entry points must be "
@@ -748,7 +759,7 @@ msgstr ""
 "%(entry_point)s ya existe en el registro. Los puntos de entrada deben ser"
 " únicos."
 
-#: src/horus_runtime/registry/auto_registry.py:213
+#: src/horus_runtime/registry/auto_registry.py:227
 #, python-format
 msgid ""
 "%(cls)s tried to register without specifying a 'entry_point'. Make sure "
@@ -758,7 +769,7 @@ msgstr ""
 "de que todas las clases base que heredan de AutoRegistry definan un "
 "entry_point."
 
-#: src/horus_runtime/registry/auto_registry.py:227
+#: src/horus_runtime/registry/auto_registry.py:241
 #, python-format
 msgid ""
 "%(cls_name)s is abstract or opted-out, skipping registration. Concrete "
@@ -767,7 +778,7 @@ msgstr ""
 "%(cls_name)s es abstracta o está excluida; se omite su registro. Las "
 "subclases concretas se seguirán registrando si heredan de AutoRegistry."
 
-#: src/horus_runtime/registry/auto_registry.py:241
+#: src/horus_runtime/registry/auto_registry.py:255
 #, python-format
 msgid ""
 "%(cls)s must define a class property named 'registry_key' with a non-"
@@ -778,7 +789,7 @@ msgstr ""
 " valor no vacío para permitir que el mecanismo de auto-registro registre "
 "las subclases en el registro correspondiente."
 
-#: src/horus_runtime/registry/auto_registry.py:255
+#: src/horus_runtime/registry/auto_registry.py:269
 #, python-format
 msgid ""
 "%(cls)s must define a class property named '%(key)s' with a non-empty "
@@ -787,17 +798,17 @@ msgstr ""
 "%(cls)s debe definir una propiedad de clase llamada '%(key)s' con un "
 "valor no vacío para ser registrada en el registro correspondiente."
 
-#: src/horus_runtime/registry/auto_registry.py:267
+#: src/horus_runtime/registry/auto_registry.py:281
 #, python-format
 msgid "Duplicate registry key '%(key_value)s' for %(cls)s and %(cls_key)s"
 msgstr "Clave de registro duplicada '%(key_value)s' para %(cls)s y %(cls_key)s"
 
-#: src/horus_runtime/registry/auto_registry.py:306
+#: src/horus_runtime/registry/auto_registry.py:320
 #, python-format
 msgid "Expected dict or %(origin)s, got %(type)s"
 msgstr "Se esperaba un dict o %(origin)s, pero se obtuvo %(type)s"
 
-#: src/horus_runtime/registry/auto_registry.py:319
+#: src/horus_runtime/registry/auto_registry.py:333
 #, python-format
 msgid ""
 "Target reference '%(ref)s' can only be resolved inside a workflow that "
@@ -806,22 +817,22 @@ msgstr ""
 "La referencia de destino '%(ref)s' solo se resuelve dentro de un flujo de"
 " trabajo que declare targets:"
 
-#: src/horus_runtime/registry/auto_registry.py:326
+#: src/horus_runtime/registry/auto_registry.py:340
 #, python-format
 msgid "Missing '%(registry_key)s' discriminator in data"
 msgstr "Falta el discriminador '%(registry_key)s' en los datos"
 
-#: src/horus_runtime/registry/auto_registry.py:473
+#: src/horus_runtime/registry/auto_registry.py:487
 #, python-format
 msgid "Initializing %(group)s registry."
 msgstr "Inicializando el registro %(group)s."
 
-#: src/horus_runtime/registry/auto_registry.py:478
+#: src/horus_runtime/registry/auto_registry.py:492
 #, python-format
 msgid "- %(entry_point)s"
 msgstr "- %(entry_point)s"
 
-#: src/horus_runtime/registry/auto_registry.py:489
+#: src/horus_runtime/registry/auto_registry.py:506
 #, python-format
 msgid "Failed to load plugin %(entry_point)s: %(error)s"
 msgstr "No se pudo cargar el complemento %(entry_point)s: %(error)s"

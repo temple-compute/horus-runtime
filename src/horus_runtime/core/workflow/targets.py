@@ -27,10 +27,11 @@ target become the parent's very instance before the body is validated.
 
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import ValidationError
-from pydantic_core import InitErrorDetails
+from pydantic_core import InitErrorDetails, PydanticCustomError
+from pydantic_core.core_schema import ErrorType
 
 from horus_runtime.core.target.base import BaseTarget
 from horus_runtime.core.target.ref import TARGET_NAME_PATTERN, ref_name
@@ -53,7 +54,12 @@ def _build_target(value: object, loc: _Loc) -> BaseTarget:
             exc.title,
             [
                 InitErrorDetails(
-                    type=error["type"],
+                    # Pydantic rebuilds only its core types from a name.
+                    type=error["type"]
+                    if error["type"] in get_args(ErrorType)
+                    else PydanticCustomError(
+                        error["type"], error["msg"], error.get("ctx")
+                    ),
                     loc=(*loc, *error["loc"]),
                     input=error["input"],
                     ctx=error.get("ctx", {}),

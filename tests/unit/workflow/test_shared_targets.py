@@ -22,11 +22,12 @@ Tests for a workflow's named targets (``targets:``) and the
 
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 import yaml
-from pydantic import ValidationError
+from pydantic import BeforeValidator, DirectoryPath, ValidationError
+from pydantic_core import PydanticCustomError
 
 from horus_builtin.target.local import LocalTarget
 from horus_builtin.task.horus_task import HorusTask
@@ -85,6 +86,21 @@ def _doc(tasks: list[Any], targets: Any = None) -> dict[str, Any]:
 
 
 HEAVY = {"heavy": {"kind": "pw_target", "cpus": 8}}
+
+
+def _reject_token(value: object) -> object:
+    """Fail with an error type of its own, as a plugin may."""
+    raise PydanticCustomError(
+        "bad_token", "Token {token} is not valid", {"token": value}
+    )
+
+
+class _CustomErrorTarget(LocalTarget):
+    """Fields whose errors are not among Pydantic's core types."""
+
+    kind: str = "custom_error_target"
+    root: DirectoryPath | None = None
+    token: Annotated[str | None, BeforeValidator(_reject_token)] = None
 
 
 @pytest.mark.unit
@@ -351,6 +367,27 @@ class TestSubworkflowScope:
         body = _doc([_task("inner", {"ref": "light"})])
         with pytest.raises(ValidationError, match="unknown target 'light'"):
             HorusWorkflow.model_validate(_doc([_sub("sub", body)], HEAVY))
+
+    def test_custom_errors_in_a_named_target_keep_their_message(self) -> None:
+        """An error type Pydantic's core does not know survives relocation."""
+        node = {
+            "kind": "custom_error_target",
+            "root": "/does/not/exist",
+            "token": "abc",
+        }
+        with pytest.raises(ValidationError) as inline:
+            BaseTarget.model_validate(node)
+        with pytest.raises(ValidationError) as named:
+            HorusWorkflow.model_validate(_doc([], {"node": node}))
+        expected = inline.value.errors(include_url=False)
+        assert [error["msg"] for error in expected] == [
+            "Path does not point to a directory",
+            "Token abc is not valid",
+        ]
+        assert named.value.errors(include_url=False) == [
+            {**error, "loc": ("targets", "node", *error["loc"])}
+            for error in expected
+        ]
 
     def test_bad_target_in_a_body_reports_its_path(self) -> None:
         """An invalid named target is located in the outermost document."""

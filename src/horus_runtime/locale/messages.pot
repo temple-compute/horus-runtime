@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: horus-runtime VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-26 13:28+0100\n"
+"POT-Creation-Date: 2026-12-26 13:50+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -632,7 +632,7 @@ msgstr ""
 msgid "Error loading middleware: %(error)s"
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:68
+#: src/horus_runtime/registry/auto_registry.py:72
 #, python-brace-format, python-format
 msgid ""
 "%(registry_key)s '%(key)s' needs Temple Compute OS. Available here: "
@@ -640,7 +640,15 @@ msgid ""
 "To run on this machine, set it to `{kind: local}`."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:77
+#: src/horus_runtime/registry/auto_registry.py:81
+#, python-format
+msgid ""
+"%(registry_key)s '%(key)s' needs the %(package)s plugin, which is "
+"installed but failed to load. Available here: %(available)s\n"
+"Run with `--no-tui` to see why."
+msgstr ""
+
+#: src/horus_runtime/registry/auto_registry.py:91
 #, python-format
 msgid ""
 "%(registry_key)s '%(key)s' needs the %(package)s plugin. Available here: "
@@ -649,33 +657,33 @@ msgid ""
 "every plugin."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:85
+#: src/horus_runtime/registry/auto_registry.py:99
 #, python-format
 msgid "unknown %(registry_key)s '%(key)s'. Available here: %(available)s"
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:195
+#: src/horus_runtime/registry/auto_registry.py:209
 #, python-format
 msgid ""
 "%(entry_point)s already exists in the registry. Entry points must be "
 "unique."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:213
+#: src/horus_runtime/registry/auto_registry.py:227
 #, python-format
 msgid ""
 "%(cls)s tried to register without specifying a 'entry_point'. Make sure "
 "all base classes that inherit from AutoRegistry define an entry_point."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:227
+#: src/horus_runtime/registry/auto_registry.py:241
 #, python-format
 msgid ""
 "%(cls_name)s is abstract or opted-out, skipping registration. Concrete "
 "subclasses will still be registered if they inherit from AutoRegistry."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:241
+#: src/horus_runtime/registry/auto_registry.py:255
 #, python-format
 msgid ""
 "%(cls)s must define a class property named 'registry_key' with a non-"
@@ -683,46 +691,46 @@ msgid ""
 "subclasses in the corresponding registry."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:255
+#: src/horus_runtime/registry/auto_registry.py:269
 #, python-format
 msgid ""
 "%(cls)s must define a class property named '%(key)s' with a non-empty "
 "value to be registered in the corresponding registry."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:267
+#: src/horus_runtime/registry/auto_registry.py:281
 #, python-format
 msgid "Duplicate registry key '%(key_value)s' for %(cls)s and %(cls_key)s"
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:306
+#: src/horus_runtime/registry/auto_registry.py:320
 #, python-format
 msgid "Expected dict or %(origin)s, got %(type)s"
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:319
+#: src/horus_runtime/registry/auto_registry.py:333
 #, python-format
 msgid ""
 "Target reference '%(ref)s' can only be resolved inside a workflow that "
 "declares targets:"
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:326
+#: src/horus_runtime/registry/auto_registry.py:340
 #, python-format
 msgid "Missing '%(registry_key)s' discriminator in data"
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:473
+#: src/horus_runtime/registry/auto_registry.py:487
 #, python-format
 msgid "Initializing %(group)s registry."
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:478
+#: src/horus_runtime/registry/auto_registry.py:492
 #, python-format
 msgid "- %(entry_point)s"
 msgstr ""
 
-#: src/horus_runtime/registry/auto_registry.py:489
+#: src/horus_runtime/registry/auto_registry.py:506
 #, python-format
 msgid "Failed to load plugin %(entry_point)s: %(error)s"
 msgstr ""
