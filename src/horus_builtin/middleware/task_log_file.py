@@ -69,23 +69,28 @@ class _LoguruStream(io.TextIOBase):
     ``sys.stderr``, would otherwise log for ever.
     """
 
-    def __init__(self, original: TextIO) -> None:
+    def __init__(self, original: TextIO, earlier: set[str | None]) -> None:
         self.original = original
-        self.installed = True
+        # Tasks running when this took the place of *original*, which may be
+        # their own ``redirect_stdout``: what they write still goes there.
+        self.earlier = earlier
         # Partial lines, by task: concurrent tasks share the stream.
         self._partial: dict[str | None, str] = {}
 
     def write(self, s: str) -> int:
+        task_id = current_task_id()
         if (
-            not self.installed
+            # Kept after the capture ended, by a logging handler for one.
+            (task_id is None and not _output_capture.active)
+            or task_id in self.earlier
             or getattr(_forwarding, "active", False)
             or _written_by_loguru()
         ):
             return self.original.write(s)
-        task_id = current_task_id()
         *lines, partial = (self._partial.pop(task_id, "") + s).split("\n")
         if partial:
             self._partial[task_id] = partial
+            _output_capture.flush_at_exit(self)
         for line in lines:
             self._log(line)
         return len(s)
@@ -109,45 +114,55 @@ class _OutputCapture:
     """
     Send ``sys.stdout`` and ``sys.stderr`` to loguru while any task runs.
 
-    They belong to the process, so one pair serves every concurrent task:
-    installed by the first to start, removed by the last to end. A redirect
-    per task would leave a finished task's stream in place whenever tasks end
-    in another order than the reverse of their start.
+    They belong to the process, so concurrent tasks share the streams: put in
+    place when a task starts and finds others there (it is the first one, or
+    another is redirecting its own output), removed by the last to end. A
+    redirect per task would leave a finished task's stream in place whenever
+    tasks end in another order than the reverse of their start.
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._tasks = 0
-        self._streams: tuple[_LoguruStream, _LoguruStream] | None = None
+        self._running: list[str | None] = []
+        self._streams: list[_LoguruStream] = []
+
+    @property
+    def active(self) -> bool:
+        """Whether any task is running."""
+        return bool(self._running)
+
+    def flush_at_exit(self, stream: _LoguruStream) -> None:
+        """Log what *stream* holds of a task when that task ends."""
+        if stream not in self._streams:
+            self._streams.append(stream)
 
     def __enter__(self) -> None:
         with self._lock:
-            self._tasks += 1
-            if self._streams is None:
-                self._streams = (
-                    _LoguruStream(sys.stdout),
-                    _LoguruStream(sys.stderr),
-                )
-                sys.stdout, sys.stderr = self._streams
+            for name in ("stdout", "stderr"):
+                current = getattr(sys, name)
+                if not isinstance(current, _LoguruStream):
+                    current = _LoguruStream(current, set(self._running))
+                    setattr(sys, name, current)
+                self.flush_at_exit(current)
+            self._running.append(current_task_id())
 
     def __exit__(self, *_exc: object) -> None:
         with self._lock:
-            if self._streams is None:
-                return
-            out, err = self._streams
-            self._tasks -= 1
+            task_id = current_task_id()
+            self._running.remove(task_id)
             try:
-                out.flush()
-                err.flush()
+                for stream in self._streams:
+                    stream.earlier.discard(task_id)
+                    stream.flush()
             finally:
-                if not self._tasks:
-                    self._streams = None
+                if not self._running:
+                    self._streams = []
                     # Whoever replaced them since keeps theirs.
-                    if sys.stdout is out:
-                        sys.stdout = out.original
-                    if sys.stderr is err:
-                        sys.stderr = err.original
-                    out.installed = err.installed = False
+                    for name in ("stdout", "stderr"):
+                        while isinstance(
+                            current := getattr(sys, name), _LoguruStream
+                        ):
+                            setattr(sys, name, current.original)
 
 
 _output_capture = _OutputCapture()

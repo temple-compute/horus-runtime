@@ -19,14 +19,19 @@
 
 import asyncio
 import contextlib
+import io
+import logging
 import sys
 import threading
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TextIO, cast
 
 import pytest
 from loguru import logger
+from rich.console import Console
 
+from horus_builtin.event.tui_subscriber import WorkflowTUISubscriber
 from horus_builtin.executor.shell import ShellExecutor
 from horus_builtin.middleware.task_log_file import (
     TaskLogFileMiddleware,
@@ -536,3 +541,127 @@ async def test_a_patcher_that_prints_does_not_log_for_ever(
     assert capsys.readouterr().out.count("from the patcher") == 1
     log = (tmp_path / f"{task.id}.log").read_text()
     assert log.count("one line") == 1
+
+
+async def test_a_logging_handler_from_an_earlier_task_still_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A handler keeps the stream it was made with, after that task ended."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    before = sys.stdout, sys.stderr
+    log = logging.getLogger("test_task_log")
+    monkeypatch.setattr(log, "propagate", False)
+
+    async def first() -> None:
+        log.addHandler(logging.StreamHandler())
+        log.warning("from the first")
+
+    async def second() -> None:
+        log.warning("from the second")
+        # No newline at the end: logged when the task ends.
+        cast(logging.StreamHandler[TextIO], log.handlers[0]).stream.write(
+            "unfinished"
+        )
+
+    try:
+        for task_id, body in (("a", first), ("b", second)):
+            with running_task(task_id):
+                await TaskLogFileMiddleware().wrap(
+                    TaskMiddlewareContext(task=_make_task(task_id)), body
+                )
+    finally:
+        log.handlers.clear()
+
+    assert "from the first" in (tmp_path / "a.log").read_text()
+    assert "from the second" in (tmp_path / "b.log").read_text()
+    assert "unfinished" in (tmp_path / "b.log").read_text()
+    assert (sys.stdout, sys.stderr) == before
+
+
+@pytest.mark.unit
+async def test_a_dashboard_pause_shows_the_prompt_and_keeps_the_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    While a prompt is up the terminal is the prompt's; the task that asked,
+    and one that starts meanwhile, log all they write from then on.
+    """
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    terminal = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", terminal)
+    b_started, answered = asyncio.Event(), asyncio.Event()
+    tui = WorkflowTUISubscriber()
+    # As in a terminal, where Rich's own redirection would be on.
+    tui._console = Console(file=io.StringIO(), force_terminal=True)
+
+    async def asks() -> None:
+        sys.stdout.write("a-before\n")
+        tui._pause()
+        sys.stdout.write("question")
+        second = asyncio.create_task(run("b", other))
+        await b_started.wait()
+        tui._resume()
+        answered.set()
+        sys.stdout.write("a-after\n")
+        await second
+
+    async def other() -> None:
+        b_started.set()
+        await answered.wait()
+        sys.stdout.write("b-after\n")
+
+    async def run(task_id: str, body: Callable[[], Awaitable[None]]) -> None:
+        with running_task(task_id):
+            await TaskLogFileMiddleware().wrap(
+                TaskMiddlewareContext(task=_make_task(task_id)), body
+            )
+
+    with tui.live():
+        await run("a", asks)
+
+    assert "question" in terminal.getvalue()
+    log = (tmp_path / "a.log").read_text()
+    assert "a-before" in log
+    assert "a-after" in log
+    assert "question" not in log
+    assert "b-after" in (tmp_path / "b.log").read_text()
+    assert sys.stdout is terminal
+
+
+@pytest.mark.unit
+async def test_a_task_that_redirects_stdout_keeps_what_it_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A task that starts meanwhile is captured, and takes none of it."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    before = sys.stdout, sys.stderr
+    own = io.StringIO()
+    redirected, b_done = asyncio.Event(), asyncio.Event()
+
+    async def a() -> None:
+        with contextlib.redirect_stdout(own):
+            sys.stdout.write("a1\n")
+            redirected.set()
+            await b_done.wait()
+            sys.stdout.write("a2\n")
+        sys.stdout.write("a3\n")
+
+    async def b() -> None:
+        sys.stdout.write("b1\n")
+
+    async def run(task_id: str, body: Callable[[], Awaitable[None]]) -> None:
+        with running_task(task_id):
+            await TaskLogFileMiddleware().wrap(
+                TaskMiddlewareContext(task=_make_task(task_id)), body
+            )
+
+    first = asyncio.create_task(run("a", a))
+    await redirected.wait()
+    await run("b", b)
+    b_done.set()
+    await first
+
+    assert own.getvalue() == "a1\na2\n"
+    assert "a3" in (tmp_path / "a.log").read_text()
+    assert "b1" in (tmp_path / "b.log").read_text()
+    assert (sys.stdout, sys.stderr) == before
