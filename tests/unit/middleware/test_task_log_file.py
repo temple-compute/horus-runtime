@@ -18,15 +18,20 @@
 """Tests for TaskLogFileMiddleware."""
 
 import asyncio
+import contextlib
 import sys
 import threading
 from pathlib import Path
+from typing import TextIO, cast
 
 import pytest
 from loguru import logger
 
 from horus_builtin.executor.shell import ShellExecutor
-from horus_builtin.middleware.task_log_file import TaskLogFileMiddleware
+from horus_builtin.middleware.task_log_file import (
+    TaskLogFileMiddleware,
+    _written_by_loguru,
+)
 from horus_builtin.runtime.command import CommandRuntime
 from horus_builtin.target.local import LocalTarget
 from horus_runtime.context import running_task
@@ -355,23 +360,28 @@ async def test_an_enqueued_sink_on_stdout_does_not_log_for_ever(
 
 
 @pytest.mark.unit
-async def test_a_write_from_outside_any_task_is_not_logged(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.filterwarnings(
+    "ignore::pytest.PytestUnhandledThreadExceptionWarning"
+)
+async def test_output_of_a_tasks_own_threads_is_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    Loguru reports a failed ``enqueue=True`` sink (the run's log file on a full
-    disk) on ``sys.stderr`` from that sink's thread. Logging the report hangs
-    the run, so it goes to the real stream as it is.
+    A plain thread has no current task, so its output is in no task's log: it
+    must reach the run's log, the traceback of a thread that fails included.
     """
     monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    monkeypatch.setattr(threading, "excepthook", threading.__excepthook__)
     task = _make_task()
     records: list[str] = []
 
+    def fail() -> None:
+        sys.stdout.write("from the thread\n")
+        raise ValueError("thread failed")
+
     async def call_next() -> None:
         handler_id = logger.add(records.append, format="{message}")
-        thread = threading.Thread(target=sys.stderr.write, args=("report\n",))
+        thread = threading.Thread(target=fail)
         thread.start()
         thread.join()
         logger.remove(handler_id)
@@ -381,8 +391,87 @@ async def test_a_write_from_outside_any_task_is_not_logged(
             TaskMiddlewareContext(task=task), call_next
         )
 
-    assert records == []
-    assert capsys.readouterr().err == "report\n"
+    assert "from the thread\n" in records
+    assert "ValueError: thread failed\n" in records
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("enqueue", [False, True])
+def test_loguru_is_recognised_as_the_writer(enqueue: bool) -> None:
+    """
+    Relies on the names of loguru's modules. If this fails after an upgrade,
+    fix ``_written_by_loguru``: without it, a log file that cannot be written
+    hangs the run.
+    """
+    seen: list[bool] = []
+
+    class Report:
+        """Stands for ``sys.stderr``, where loguru reports a failed sink."""
+
+        def write(self, _text: str) -> None:
+            seen.append(_written_by_loguru())
+
+    def sink(_message: object) -> None:
+        seen.append(_written_by_loguru())
+        raise OSError("disk full")
+
+    handler_id = logger.add(sink, enqueue=enqueue, catch=True)
+    with contextlib.redirect_stderr(cast(TextIO, Report())):
+        logger.info("one line")
+        logger.remove(handler_id)
+
+    assert len(seen) > 1
+    assert all(seen)
+    assert not _written_by_loguru()
+
+
+@pytest.mark.unit
+async def test_output_under_logger_catch_is_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``@logger.catch`` puts loguru on the stack of the user's own prints."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    task = _make_task()
+
+    @logger.catch
+    def body() -> None:
+        sys.stdout.write("under catch\n")
+
+    async def call_next() -> None:
+        body()
+
+    with running_task(task.id):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=task), call_next
+        )
+
+    assert "under catch" in (tmp_path / f"{task.id}.log").read_text()
+
+
+@pytest.mark.unit
+async def test_a_failing_sink_is_reported_once_per_record(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The lines of the report must not fail in the same sink one by one."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    task = _make_task()
+
+    def broken(_message: object) -> None:
+        raise OSError("disk full")
+
+    async def call_next() -> None:
+        handler_id = logger.add(broken, catch=True)
+        logger.info("a direct record")
+        logger.remove(handler_id)
+
+    with running_task(task.id):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=task), call_next
+        )
+
+    assert capsys.readouterr().err.count("--- Logging error") == 1
 
 
 @pytest.mark.unit
