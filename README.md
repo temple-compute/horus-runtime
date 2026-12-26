@@ -193,12 +193,11 @@ Developed by [Temple Compute](https://www.templecompute.com).
 ## Citing
 
 ```bibtex
-@article{horus2025,
-  title   = {Horus: Reproducible Workflow Manager for Biomolecular Modelling},
-  author  = {Dom{\'i}nguez-Dalmases, C. and Ca{\~n}ellas-Sol{\'e}, A. and Lambea-Jan{\'e}, R. and Municoy, M. and Guallar, V.},
-  journal = {bioRxiv},
-  year    = {2025},
-  doi     = {10.1101/2025.09.26.678751}
+@software{horus_runtime,
+  title   = {Horus Runtime},
+  author  = {{Temple Compute}},
+  url     = {https://github.com/temple-compute/horus-runtime},
+  license = {AGPL-3.0-only}
 }
 ```
 
