@@ -240,3 +240,80 @@ async def test_in_process_stderr_is_logged_at_info(
     )
     assert "INFO" in line
     assert "WARNING" not in line
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("first_to_end", ["a", "b"])
+async def test_concurrent_tasks_restore_stdout_in_any_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first_to_end: str
+) -> None:
+    """
+    ``sys.stdout`` is the process's: with overlapping tasks it must come back
+    whichever ends first, or everything printed later goes through loguru, and
+    a terminal sink added then feeds itself for ever.
+    """
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    before = sys.stdout, sys.stderr
+    both_running = asyncio.Barrier(2)
+    first_done = asyncio.Event()
+
+    async def run(task_id: str) -> None:
+        async def call_next() -> None:
+            await both_running.wait()
+            # Half lines, so shared buffers would mix the two tasks.
+            sys.stdout.write(f"{task_id}-start ")
+            await asyncio.sleep(0)
+            sys.stdout.write(f"{task_id}-end\n")
+            if task_id != first_to_end:
+                await first_done.wait()
+                sys.stdout.write(f"{task_id}-last")
+
+        with running_task(task_id):
+            await TaskLogFileMiddleware().wrap(
+                TaskMiddlewareContext(task=_make_task(task_id)), call_next
+            )
+        first_done.set()
+
+    await asyncio.gather(run("a"), run("b"))
+
+    assert (sys.stdout, sys.stderr) == before
+    last_to_end = "b" if first_to_end == "a" else "a"
+    for task_id in ("a", "b"):
+        log = (tmp_path / f"{task_id}.log").read_text()
+        assert f"{task_id}-start {task_id}-end" in log
+        assert (f"{task_id}-last" in log) == (task_id == last_to_end)
+        assert f"{'b' if task_id == 'a' else 'a'}-start" not in log
+
+
+@pytest.mark.unit
+async def test_a_failing_sink_does_not_log_for_ever(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Loguru reports a sink's failure on ``sys.stderr``: inside a task that is
+    our stream, which must not turn the report into another record.
+    """
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    task = _make_task()
+
+    def broken(_message: object) -> None:
+        raise OSError("disk full")
+
+    async def call_next() -> None:
+        handler_id = logger.add(broken, catch=True)
+        try:
+            sys.stdout.write("one line\n")
+        finally:
+            logger.remove(handler_id)
+
+    with running_task(task.id):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=task), call_next
+        )
+
+    assert capsys.readouterr().err.count("--- Logging error") == 1
+    log = (tmp_path / f"{task.id}.log").read_text()
+    assert log.count("one line") == 1
+    assert "Logging error" not in log
