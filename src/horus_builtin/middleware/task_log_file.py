@@ -22,6 +22,7 @@ import sys
 import threading
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from types import FrameType
 from typing import TextIO, TypeVar
 
 from loguru import logger
@@ -38,6 +39,23 @@ R = TypeVar("R")
 _forwarding = threading.local()
 
 
+def _written_by_loguru() -> bool:
+    """
+    Whether the current write comes from a loguru sink or its error report.
+
+    Read from the call stack, so it holds in the thread of a sink with
+    ``enqueue=True`` too. ``loguru._logger`` alone does not count: it is also
+    on the stack of whatever a ``@logger.catch`` function prints.
+    """
+    frame: FrameType | None = sys._getframe(1)  # noqa: SLF001
+    while frame is not None:
+        name = frame.f_globals.get("__name__", "")
+        if name.startswith("loguru.") and name != "loguru._logger":
+            return True
+        frame = frame.f_back
+    return False
+
+
 class _LoguruStream(io.TextIOBase):
     """Forward in-process ``print()``/stdout to loguru, one line at a time.
 
@@ -46,9 +64,9 @@ class _LoguruStream(io.TextIOBase):
     sends it to the per-task log file *and* keeps it visible on the terminal
     (loguru's own stdout sink), live, instead of swallowing it.
 
-    A write made while loguru handles one of ours goes to *original*: a sink
-    on this stream, or loguru reporting a failed sink on ``sys.stderr``, would
-    otherwise log for ever.
+    A write made by loguru, or while it handles one of ours, goes to
+    *original*: a sink on this stream, or the report of a failed sink on
+    ``sys.stderr``, would otherwise log for ever.
     """
 
     def __init__(self, original: TextIO) -> None:
@@ -58,7 +76,11 @@ class _LoguruStream(io.TextIOBase):
         self._partial: dict[str | None, str] = {}
 
     def write(self, s: str) -> int:
-        if not self.installed or getattr(_forwarding, "active", False):
+        if (
+            not self.installed
+            or getattr(_forwarding, "active", False)
+            or _written_by_loguru()
+        ):
             return self.original.write(s)
         task_id = current_task_id()
         *lines, partial = (self._partial.pop(task_id, "") + s).split("\n")
@@ -113,18 +135,19 @@ class _OutputCapture:
             if self._streams is None:
                 return
             out, err = self._streams
-            out.flush()
-            err.flush()
             self._tasks -= 1
-            if self._tasks:
-                return
-            self._streams = None
-            # Whoever replaced them since keeps theirs.
-            if sys.stdout is out:
-                sys.stdout = out.original
-            if sys.stderr is err:
-                sys.stderr = err.original
-            out.installed = err.installed = False
+            try:
+                out.flush()
+                err.flush()
+            finally:
+                if not self._tasks:
+                    self._streams = None
+                    # Whoever replaced them since keeps theirs.
+                    if sys.stdout is out:
+                        sys.stdout = out.original
+                    if sys.stderr is err:
+                        sys.stderr = err.original
+                    out.installed = err.installed = False
 
 
 _output_capture = _OutputCapture()
