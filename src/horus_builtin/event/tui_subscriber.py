@@ -45,7 +45,6 @@ from rich.tree import Tree
 from horus_builtin.event.artifact_event import ArtifactEvent
 from horus_builtin.event.task_event import HorusTaskEvent
 from horus_builtin.event.workflow_event import HorusWorkflowEvent
-from horus_builtin.middleware.task_log_file import _LoguruStream
 from horus_builtin.workflow.dag import build_dependencies, execution_plan
 from horus_runtime.context import HorusContext
 from horus_runtime.core.interaction.transport import (
@@ -336,6 +335,12 @@ def _left_by_pause(stream: TextIO, terminal: TextIO) -> bool:
     Whether *stream* is the *terminal* a pause put in place, or the capture a
     task that started since put over it, which leaves out the earlier tasks.
     """
+    # Not at the top: importing it registers its middleware, and the command
+    # line imports this module before plugins load, which sets their order.
+    from horus_builtin.middleware.task_log_file import (  # noqa: PLC0415
+        _LoguruStream,
+    )
+
     return stream is terminal or (
         isinstance(stream, _LoguruStream)
         and stream.original is terminal
