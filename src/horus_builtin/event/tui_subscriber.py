@@ -30,7 +30,7 @@ import time
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from typing import TYPE_CHECKING, ClassVar, NamedTuple
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, TextIO
 
 from pydantic import PrivateAttr
 from rich.columns import Columns
@@ -330,6 +330,24 @@ class _DashboardView:
         return self._subscriber.render()
 
 
+def _left_by_pause(stream: TextIO, terminal: TextIO) -> bool:
+    """
+    Whether *stream* is the *terminal* a pause put in place, or the capture a
+    task that started since put over it, which leaves out the earlier tasks.
+    """
+    # Not at the top: importing it registers its middleware, and the command
+    # line imports this module before plugins load, which sets their order.
+    from horus_builtin.middleware.task_log_file import (  # noqa: PLC0415
+        _LoguruStream,
+    )
+
+    return stream is terminal or (
+        isinstance(stream, _LoguruStream)
+        and stream.original is terminal
+        and bool(stream.earlier)
+    )
+
+
 class WorkflowTUISubscriber(BaseEventSubscriber):
     """
     Render a live dashboard of a running workflow from the event bus.
@@ -360,6 +378,10 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
     _last_transfer: tuple[str, float] | None = PrivateAttr(default=None)
     _error: tuple[str, str] | None = PrivateAttr(default=None)
     _paused: bool = PrivateAttr(default=False)
+    # stdout and stderr: as they were before the dashboard, for a prompt to
+    # use, and as a pause found them, to put back after it.
+    _terminal: tuple[TextIO, TextIO] | None = PrivateAttr(default=None)
+    _captured: tuple[TextIO, TextIO] | None = PrivateAttr(default=None)
     _finished: bool = PrivateAttr(default=False)
     _finished_at: float | None = PrivateAttr(default=None)
 
@@ -413,7 +435,11 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
 
         Redirects loguru's terminal sink into the log pane for the duration so
         log lines never corrupt the display, restoring it on exit.
+
+        Rich must not redirect stdout and stderr itself: while tasks run
+        ``TaskLogFileMiddleware`` does, and Rich would undo it at every pause.
         """
+        self._terminal = sys.stdout, sys.stderr
         horus_logger.redirect_terminal(self._log_sink)
         self._started_at = time.monotonic()
         view = _DashboardView(self)
@@ -424,6 +450,8 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
                 refresh_per_second=_REFRESH_HZ,
                 transient=False,
                 screen=True,
+                redirect_stdout=False,
+                redirect_stderr=False,
             ) as live:
                 self._live = live
                 try:
@@ -444,6 +472,8 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
                             input()
                     self._live = None
         finally:
+            # Whatever a redirect that crossed a pause left there.
+            sys.stdout, sys.stderr = self._terminal
             horus_logger.restore_terminal()
             # The alternate screen is gone by now, so leave a receipt of the
             # final state behind in normal scrollback. Runs on the failure
@@ -471,14 +501,31 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
             self._last_transfer = (event.artifact_id, time.monotonic())
 
     def _pause(self) -> None:
-        """Stop the Live so an interaction prompt has a clean terminal."""
+        """
+        Stop the Live so an interaction prompt has a clean terminal, and let
+        it write there: the output of the task that asks goes to its log.
+        """
         if self._live is not None and not self._paused:
             self._live.stop()
+            self._captured = sys.stdout, sys.stderr
+            if self._terminal is not None:
+                sys.stdout, sys.stderr = self._terminal
             self._paused = True
 
     def _resume(self) -> None:
         """Restart the Live after an interaction completes."""
         if self._live is not None and self._paused:
+            if self._terminal is not None and self._captured is not None:
+                for name, terminal, captured in zip(
+                    ("stdout", "stderr"),
+                    self._terminal,
+                    self._captured,
+                    strict=True,
+                ):
+                    # Not if a ``redirect_stdout`` ended or began meanwhile:
+                    # *captured* may be the stream of one that is over.
+                    if _left_by_pause(getattr(sys, name), terminal):
+                        setattr(sys, name, captured)
             self._live.start(refresh=True)
             self._paused = False
 
