@@ -17,6 +17,7 @@
 #
 """Task middleware that writes a per-task log file as a side-artifact."""
 
+import contextlib
 import io
 import sys
 import threading
@@ -244,7 +245,10 @@ class TaskLogFileMiddleware(TaskMiddleware):
             with _output_capture:
                 return await call_next()
         finally:
-            logger.remove(handler_id)
+            # Closing a file that cannot be written raises on loguru < 0.8;
+            # the task did not fail for it, and loguru reports the lost writes.
+            with contextlib.suppress(OSError):
+                logger.remove(handler_id)
 
 
 def _write_attempt_header(log_path: Path, attempt: int) -> None:

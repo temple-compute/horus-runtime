@@ -728,3 +728,28 @@ async def test_the_dashboard_gives_the_terminal_back_when_it_ends(
         tui._resume()
 
     assert sys.stdout is terminal
+
+
+@pytest.mark.unit
+async def test_a_log_that_cannot_be_closed_does_not_fail_the_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full disk makes loguru < 0.8 raise when it closes the file."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    remove = logger.remove
+
+    def full(handler_id: int) -> None:
+        remove(handler_id)
+        raise OSError(27, "File too large")
+
+    monkeypatch.setattr(logger, "remove", full)
+
+    async def body() -> str:
+        return "done"
+
+    with running_task("a"):
+        result = await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=_make_task("a")), body
+        )
+
+    assert result == "done"
