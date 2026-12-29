@@ -665,3 +665,66 @@ async def test_a_task_that_redirects_stdout_keeps_what_it_writes(
     assert "a3" in (tmp_path / "a.log").read_text()
     assert "b1" in (tmp_path / "b.log").read_text()
     assert (sys.stdout, sys.stderr) == before
+
+
+@pytest.mark.unit
+async def test_a_redirect_that_ends_during_a_dashboard_pause_stays_ended(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pause found its stream in place, and must not put it back."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    terminal, own = io.StringIO(), io.StringIO()
+    monkeypatch.setattr(sys, "stdout", terminal)
+    tui = WorkflowTUISubscriber()
+    tui._console = Console(file=io.StringIO(), force_terminal=True)
+
+    async def asks() -> None:
+        with contextlib.redirect_stdout(own):
+            sys.stdout.write("own\n")
+            tui._pause()
+            sys.stdout.write("question")
+        tui._resume()
+        sys.stdout.write("after\n")
+
+    with tui.live(), running_task("a"):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=_make_task("a")), asks
+        )
+
+    assert own.getvalue() == "own\n"
+    assert "question" in terminal.getvalue()
+    assert "after" in (tmp_path / "a.log").read_text()
+    assert sys.stdout is terminal
+
+
+@pytest.mark.unit
+async def test_the_dashboard_gives_the_terminal_back_when_it_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also if the only task ended during a prompt asked outside of it."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    terminal = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", terminal)
+    tui = WorkflowTUISubscriber()
+    tui._console = Console(file=io.StringIO(), force_terminal=True)
+    started, asked = asyncio.Event(), asyncio.Event()
+
+    async def body() -> None:
+        started.set()
+        await asked.wait()
+
+    async def run() -> None:
+        with running_task("a"):
+            await TaskLogFileMiddleware().wrap(
+                TaskMiddlewareContext(task=_make_task("a")), body
+            )
+
+    with tui.live():
+        task = asyncio.create_task(run())
+        await started.wait()
+        tui._pause()
+        asked.set()
+        await task
+        tui._resume()
+
+    assert sys.stdout is terminal

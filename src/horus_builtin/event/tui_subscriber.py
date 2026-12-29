@@ -45,6 +45,7 @@ from rich.tree import Tree
 from horus_builtin.event.artifact_event import ArtifactEvent
 from horus_builtin.event.task_event import HorusTaskEvent
 from horus_builtin.event.workflow_event import HorusWorkflowEvent
+from horus_builtin.middleware.task_log_file import _LoguruStream
 from horus_builtin.workflow.dag import build_dependencies, execution_plan
 from horus_runtime.context import HorusContext
 from horus_runtime.core.interaction.transport import (
@@ -330,6 +331,18 @@ class _DashboardView:
         return self._subscriber.render()
 
 
+def _left_by_pause(stream: TextIO, terminal: TextIO) -> bool:
+    """
+    Whether *stream* is the *terminal* a pause put in place, or the capture a
+    task that started since put over it, which leaves out the earlier tasks.
+    """
+    return stream is terminal or (
+        isinstance(stream, _LoguruStream)
+        and stream.original is terminal
+        and bool(stream.earlier)
+    )
+
+
 class WorkflowTUISubscriber(BaseEventSubscriber):
     """
     Render a live dashboard of a running workflow from the event bus.
@@ -454,6 +467,8 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
                             input()
                     self._live = None
         finally:
+            # Whatever a redirect that crossed a pause left there.
+            sys.stdout, sys.stderr = self._terminal
             horus_logger.restore_terminal()
             # The alternate screen is gone by now, so leave a receipt of the
             # final state behind in normal scrollback. Runs on the failure
@@ -495,8 +510,17 @@ class WorkflowTUISubscriber(BaseEventSubscriber):
     def _resume(self) -> None:
         """Restart the Live after an interaction completes."""
         if self._live is not None and self._paused:
-            if self._captured is not None:
-                sys.stdout, sys.stderr = self._captured
+            if self._terminal is not None and self._captured is not None:
+                for name, terminal, captured in zip(
+                    ("stdout", "stderr"),
+                    self._terminal,
+                    self._captured,
+                    strict=True,
+                ):
+                    # Not if a ``redirect_stdout`` ended or began meanwhile:
+                    # *captured* may be the stream of one that is over.
+                    if _left_by_pause(getattr(sys, name), terminal):
+                        setattr(sys, name, captured)
             self._live.start(refresh=True)
             self._paused = False
 
