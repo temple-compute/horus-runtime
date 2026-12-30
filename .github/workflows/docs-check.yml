@@ -4,6 +4,10 @@ on:
   pull_request:
     types: [opened, edited, synchronize]
 
+permissions:
+  contents: read
+  pull-requests: read # changed files and comments
+
 jobs:
   docs-check:
     runs-on: ubuntu-latest
@@ -23,18 +27,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
         run: |
-          BODY=$(cat <<'EOF'
-          ${{ github.event.pull_request.body }}
-          EOF
-          )
-
           # If author explicitly says docs are NOT required -> allow
-          echo "$BODY" | grep -qi "\[x\] No documentation update required" && exit 0
+          printf '%s\n' "$BODY" | grep -qi "\[x\] No documentation update required" && exit 0
 
           # Docs ARE required -> a horus-docs PR link in the body or in any
           # PR comment (e.g. a reviewer linking it) satisfies the check.
-          COMMENTS=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" --jq '.[].body')
+          COMMENTS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --jq '.[].body')
 
           printf '%s\n%s\n' "$BODY" "$COMMENTS" \
             | grep -E "github.com/temple-compute/horus-docs/pull/[0-9]+" \
