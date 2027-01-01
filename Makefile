@@ -71,9 +71,10 @@ format:
 type-check:
 	$(MYPY_CMD)
 
+# Only files without a header: rewriting one would move its year to the current
+# one. -r matters, as an empty -f list makes the tool process the whole tree.
 add-license-headers:
-	$(ADD_LICENSE_HEADERS_CMD) -d src
-	$(ADD_LICENSE_HEADERS_CMD) -d tests
+	grep -rL 'Copyright (C)' src tests | xargs -r $(ADD_LICENSE_HEADERS_CMD) -f
 
 clean:
 	find . -type d -name "__pycache__" -delete
