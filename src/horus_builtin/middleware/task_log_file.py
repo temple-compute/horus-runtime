@@ -22,22 +22,55 @@ import io
 import sys
 import threading
 from collections.abc import Awaitable, Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from types import FrameType
-from typing import TextIO, TypeVar
+from typing import Any, ParamSpec, TextIO, TypeVar
 
 from loguru import logger
 
 from horus_builtin.artifact.file import FileArtifact
-from horus_runtime.context import current_task_id
+from horus_runtime.context import current_task_id, running_task
 from horus_runtime.logging import horus_logger
 from horus_runtime.middleware.task import TaskMiddleware, TaskMiddlewareContext
 
+P = ParamSpec("P")
 R = TypeVar("R")
 
 #: Whether this thread is logging a write to stdout or stderr. One for both:
 #: a failure of what went to one is reported on the other.
 _forwarding = threading.local()
+
+#: Suppress Thread.start inheritance while ThreadPoolExecutor.submit
+#: spawns neutral worker threads.
+_suppress_thread_inherit = threading.local()
+
+
+def _set_method(target: object, attr: str, value: object) -> None:
+    setattr(target, attr, value)
+
+
+def _bind_thread_to_task(thread: threading.Thread, task_id: str) -> None:
+    """Run *thread*'s body and excepthook under *task_id*."""
+    orig_run = thread.run
+
+    def _run_with_task() -> None:
+        with running_task(task_id):
+            orig_run()
+
+    _set_method(thread, "run", _run_with_task)
+
+    bootstrap_attr = "_bootstrap_inner"
+    orig_bootstrap: Callable[[], None] | None = getattr(
+        thread, bootstrap_attr, None
+    )
+    if orig_bootstrap is not None:
+
+        def _bootstrap_with_task() -> None:
+            with running_task(task_id):
+                orig_bootstrap()
+
+        _set_method(thread, bootstrap_attr, _bootstrap_with_task)
 
 
 def _written_by_loguru() -> bool:
@@ -75,8 +108,9 @@ class _LoguruStream(io.TextIOBase):
         # Tasks running when this took the place of *original*, which may be
         # their own ``redirect_stdout``: what they write still goes there.
         self.earlier = earlier
-        # Partial lines, by task: concurrent tasks share the stream.
+        # Partial lines, by task: concurrent tasks and their threads share it.
         self._partial: dict[str | None, str] = {}
+        self._partial_lock = threading.Lock()
 
     def write(self, s: str) -> int:
         task_id = current_task_id()
@@ -88,16 +122,20 @@ class _LoguruStream(io.TextIOBase):
             or _written_by_loguru()
         ):
             return self.original.write(s)
-        *lines, partial = (self._partial.pop(task_id, "") + s).split("\n")
+        with self._partial_lock:
+            *lines, partial = (self._partial.pop(task_id, "") + s).split("\n")
+            if partial:
+                self._partial[task_id] = partial
         if partial:
-            self._partial[task_id] = partial
             _output_capture.flush_at_exit(self)
         for line in lines:
             self._log(line)
         return len(s)
 
     def flush(self) -> None:
-        if partial := self._partial.pop(current_task_id(), ""):
+        with self._partial_lock:
+            partial = self._partial.pop(current_task_id(), "")
+        if partial:
             self._log(partial)
 
     def _log(self, line: str) -> None:
@@ -126,6 +164,14 @@ class _OutputCapture:
         self._lock = threading.Lock()
         self._running: list[str | None] = []
         self._streams: list[_LoguruStream] = []
+        self._orig_thread_start: Callable[[threading.Thread], None] | None = (
+            None
+        )
+        self._wrapped_thread_start: (
+            Callable[[threading.Thread], None] | None
+        ) = None
+        self._orig_pool_submit: Callable[..., Future[Any]] | None = None
+        self._wrapped_pool_submit: Callable[..., Future[Any]] | None = None
 
     @property
     def active(self) -> bool:
@@ -137,8 +183,68 @@ class _OutputCapture:
         if stream not in self._streams:
             self._streams.append(stream)
 
+    def _install_thread_hooks(self) -> None:
+        orig_start = threading.Thread.start
+        orig_submit = ThreadPoolExecutor.submit
+
+        def _thread_start(thread: threading.Thread) -> None:
+            if not getattr(_suppress_thread_inherit, "active", False):
+                task_id = current_task_id()
+                if task_id is not None:
+                    _bind_thread_to_task(thread, task_id)
+            orig_start(thread)
+
+        def _pool_submit(
+            executor: ThreadPoolExecutor,
+            fn: Callable[P, R],
+            /,
+            *args: P.args,
+            **kwargs: P.kwargs,
+        ) -> Future[R]:
+            task_id = current_task_id()
+            if task_id is not None:
+
+                def _run_in_task(*a: P.args, **kw: P.kwargs) -> R:
+                    with running_task(task_id):
+                        return fn(*a, **kw)
+
+                target_fn: Callable[P, R] = _run_in_task
+            else:
+                target_fn = fn
+            prev = getattr(_suppress_thread_inherit, "active", False)
+            _suppress_thread_inherit.active = True
+            try:
+                return orig_submit(executor, target_fn, *args, **kwargs)
+            finally:
+                _suppress_thread_inherit.active = prev
+
+        self._orig_thread_start = orig_start
+        self._wrapped_thread_start = _thread_start
+        self._orig_pool_submit = orig_submit
+        self._wrapped_pool_submit = _pool_submit
+        _set_method(threading.Thread, "start", _thread_start)
+        _set_method(ThreadPoolExecutor, "submit", _pool_submit)
+
+    def _restore_thread_hooks(self) -> None:
+        if (
+            self._orig_thread_start is not None
+            and threading.Thread.start is self._wrapped_thread_start
+        ):
+            _set_method(threading.Thread, "start", self._orig_thread_start)
+        if (
+            self._orig_pool_submit is not None
+            and ThreadPoolExecutor.submit is self._wrapped_pool_submit
+        ):
+            _set_method(ThreadPoolExecutor, "submit", self._orig_pool_submit)
+        self._orig_thread_start = None
+        self._wrapped_thread_start = None
+        self._orig_pool_submit = None
+        self._wrapped_pool_submit = None
+
     def __enter__(self) -> None:
         with self._lock:
+            if not self._running:
+                self._install_thread_hooks()
             for name in ("stdout", "stderr"):
                 current = getattr(sys, name)
                 if not isinstance(current, _LoguruStream):
@@ -158,6 +264,7 @@ class _OutputCapture:
             finally:
                 if not self._running:
                     self._streams = []
+                    self._restore_thread_hooks()
                     # Whoever replaced them since keeps theirs.
                     for name in ("stdout", "stderr"):
                         while isinstance(

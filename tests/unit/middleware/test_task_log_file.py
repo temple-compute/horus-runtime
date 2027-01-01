@@ -24,6 +24,7 @@ import logging
 import sys
 import threading
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TextIO, cast
 
@@ -753,3 +754,89 @@ async def test_a_log_that_cannot_be_closed_does_not_fail_the_task(
         )
 
     assert result == "done"
+
+
+@pytest.mark.unit
+@pytest.mark.filterwarnings(
+    "ignore::pytest.PytestUnhandledThreadExceptionWarning"
+)
+async def test_thread_output_reaches_task_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Output and tracebacks from threads started by a task reach its log."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    monkeypatch.setattr(threading, "excepthook", threading.__excepthook__)
+    task = _make_task("threaded")
+
+    def grandchild() -> None:
+        sys.stdout.write("from grandchild thread\n")
+
+    def worker() -> None:
+        sys.stdout.write("from child thread\n")
+        child = threading.Thread(target=grandchild)
+        child.start()
+        child.join()
+        raise ValueError("child thread failed")
+
+    async def call_next() -> None:
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join()
+
+    with running_task(task.id):
+        await TaskLogFileMiddleware().wrap(
+            TaskMiddlewareContext(task=task), call_next
+        )
+
+    log_text = (tmp_path / f"{task.id}.log").read_text()
+    assert "from child thread" in log_text
+    assert "from grandchild thread" in log_text
+    assert "ValueError: child thread failed" in log_text
+
+
+@pytest.mark.unit
+async def test_thread_pool_output_isolated_per_task_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Shared ThreadPoolExecutor output reaches only the submitting task."""
+    monkeypatch.setattr(horus_logger, "log_directory", tmp_path)
+    task_a = _make_task("pool_a")
+    task_b = _make_task("pool_b")
+    ready = asyncio.Event()
+    proceed = asyncio.Event()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+
+        async def run_a() -> None:
+            async def call_next() -> None:
+                ready.set()
+                await proceed.wait()
+                fut = pool.submit(sys.stdout.write, "pool line A\n")
+                fut.result()
+
+            with running_task(task_a.id):
+                await TaskLogFileMiddleware().wrap(
+                    TaskMiddlewareContext(task=task_a), call_next
+                )
+
+        async def run_b() -> None:
+            await ready.wait()
+
+            async def call_next() -> None:
+                proceed.set()
+                fut = pool.submit(sys.stdout.write, "pool line B\n")
+                fut.result()
+
+            with running_task(task_b.id):
+                await TaskLogFileMiddleware().wrap(
+                    TaskMiddlewareContext(task=task_b), call_next
+                )
+
+        await asyncio.gather(run_a(), run_b())
+
+    log_a = (tmp_path / f"{task_a.id}.log").read_text()
+    log_b = (tmp_path / f"{task_b.id}.log").read_text()
+    assert "pool line A" in log_a
+    assert "pool line B" not in log_a
+    assert "pool line B" in log_b
+    assert "pool line A" not in log_b
