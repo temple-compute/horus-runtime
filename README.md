@@ -104,7 +104,7 @@ exist:
 
 Delete the outputs, or pass `--no-skip-all`, to force a fresh run.
 
-<img width="1600" height="1202" alt="Horus Runtime TUI" src="https://github.com/user-attachments/assets/8f6a5f77-c0fa-48bf-b82b-5683af1caec4" />
+<img width="1600" height="1202" alt="Horus Runtime TUI" src="https://raw.githubusercontent.com/temple-compute/horus-runtime/main/assets/horus-runtime-tui.png" />
 
 ## Why Horus
 
